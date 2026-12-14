@@ -428,6 +428,183 @@ class AppDatabase extends _$AppDatabase {
         .getSingleOrNull();
   }
 
+  // UPDATE: Edit an existing order while preserving its invoice and date.
+  Future<bool> updateOrder({
+    required int orderId,
+    int? customerId,
+    required List<OrderItemInput> items,
+    int additionalChargesInPaisa = 0,
+  }) async {
+    if (items.isEmpty) {
+      throw ArgumentError('An order must contain at least one item.');
+    }
+
+    if (additionalChargesInPaisa < 0) {
+      throw ArgumentError('Additional charges cannot be negative.');
+    }
+
+    return transaction(() async {
+      final existingOrder = await getOrderById(orderId);
+
+      if (existingOrder == null) {
+        throw StateError('Order does not exist.');
+      }
+
+      if (existingOrder.deliveredAt != null ||
+          existingOrder.processingStatus == 'Delivered') {
+        throw StateError('A delivered order cannot be edited.');
+      }
+
+      String? savedCustomerName;
+      String? savedCustomerPhone;
+
+      if (customerId != null) {
+        final customer = await (select(
+          customers,
+        )..where((table) => table.id.equals(customerId))).getSingleOrNull();
+
+        if (customer == null) {
+          throw StateError('Selected customer does not exist.');
+        }
+
+        savedCustomerName = customer.name;
+        savedCustomerPhone = customer.phoneNumber;
+      }
+
+      final oldItems = await getOrderItems(orderId);
+
+      var subtotalInPaisa = 0;
+
+      final preparedItems =
+          <
+            ({
+              int productId,
+              String productName,
+              int priceInPaisa,
+              int pricingQuantityGrams,
+              int quantityGrams,
+              int lineTotalInPaisa,
+            })
+          >[];
+
+      for (final item in items) {
+        if (item.quantityGrams <= 0) {
+          throw ArgumentError(
+            'Received grain weight must be greater than zero.',
+          );
+        }
+
+        final product = await (select(
+          products,
+        )..where((table) => table.id.equals(item.productId))).getSingleOrNull();
+
+        if (product == null) {
+          throw StateError('Selected product does not exist.');
+        }
+
+        // An existing item keeps its historical rate.
+        // A newly selected product must be active and uses its current rate.
+        final previousItems = oldItems.where(
+          (oldItem) => oldItem.productId == item.productId,
+        );
+
+        final previousItem = previousItems.isEmpty ? null : previousItems.first;
+
+        if (previousItem == null && !product.isActive) {
+          throw StateError('A newly selected product must be active.');
+        }
+
+        final priceInPaisa = previousItem?.priceInPaisa ?? product.priceInPaisa;
+
+        final pricingQuantityGrams =
+            previousItem?.pricingQuantityGrams ?? product.pricingQuantityGrams;
+
+        if (priceInPaisa <= 0 || pricingQuantityGrams <= 0) {
+          throw StateError('Product pricing information is invalid.');
+        }
+
+        final lineTotal =
+            (priceInPaisa * item.quantityGrams / pricingQuantityGrams).round();
+
+        subtotalInPaisa += lineTotal;
+
+        preparedItems.add((
+          productId: product.id,
+          productName: previousItem?.productName ?? product.name,
+          priceInPaisa: priceInPaisa,
+          pricingQuantityGrams: pricingQuantityGrams,
+          quantityGrams: item.quantityGrams,
+          lineTotalInPaisa: lineTotal,
+        ));
+      }
+
+      final newTotalInPaisa = subtotalInPaisa + additionalChargesInPaisa;
+
+      final totalPaid = await getTotalPaidInPaisa(orderId);
+
+      if (newTotalInPaisa < totalPaid) {
+        throw StateError(
+          'The new order total cannot be less than the amount already paid.',
+        );
+      }
+
+      await (update(orders)..where((table) => table.id.equals(orderId))).write(
+        OrdersCompanion(
+          customerId: Value(customerId),
+          customerName: Value(savedCustomerName),
+          customerPhone: Value(savedCustomerPhone),
+          additionalChargesInPaisa: Value(additionalChargesInPaisa),
+          totalInPaisa: Value(newTotalInPaisa),
+        ),
+      );
+
+      await (delete(
+        orderItems,
+      )..where((table) => table.orderId.equals(orderId))).go();
+
+      for (final item in preparedItems) {
+        await into(orderItems).insert(
+          OrderItemsCompanion.insert(
+            orderId: orderId,
+            productId: Value(item.productId),
+            productName: item.productName,
+            priceInPaisa: item.priceInPaisa,
+            pricingQuantityGrams: item.pricingQuantityGrams,
+            quantityGrams: item.quantityGrams,
+            lineTotalInPaisa: item.lineTotalInPaisa,
+          ),
+        );
+      }
+
+      return true;
+    });
+  }
+
+  // DELETE: Only allow deletion when no payments have been recorded.
+  Future<bool> deleteOrder(int orderId) async {
+    return transaction(() async {
+      final order = await getOrderById(orderId);
+
+      if (order == null) {
+        throw StateError('Order does not exist.');
+      }
+
+      final existingPayments = await getPaymentsForOrder(orderId);
+
+      if (existingPayments.isNotEmpty) {
+        throw StateError(
+          'This order has payment records and cannot be deleted.',
+        );
+      }
+
+      final deletedRows = await (delete(
+        orders,
+      )..where((table) => table.id.equals(orderId))).go();
+
+      return deletedRows > 0;
+    });
+  }
+
   // ------------------------------------
   // PROCESSING AND DELIVERY METHODS
   // ------------------------------------

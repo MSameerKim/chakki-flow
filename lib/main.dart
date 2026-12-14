@@ -7,6 +7,11 @@ import 'core/theme/app_theme.dart';
 import 'features/products/screens/product_screen.dart';
 import 'features/customers/screens/customers_screen.dart';
 import 'features/orders/screens/billing_screen.dart';
+import 'features/orders/screens/order_details_screen.dart';
+
+// ============================================================
+// DATABASE PROVIDERS
+// ============================================================
 
 final ordersHistoryProvider = FutureProvider.autoDispose<List<Order>>((
   ref,
@@ -14,6 +19,69 @@ final ordersHistoryProvider = FutureProvider.autoDispose<List<Order>>((
   final database = ref.watch(appDatabaseProvider);
   return database.getAllOrders();
 });
+
+class DashboardData {
+  final int todayOrders;
+  final int todayChargesInPaisa;
+  final int totalCustomers;
+  final int pendingDeliveries;
+  final int outstandingInPaisa;
+  final List<Order> recentOrders;
+
+  const DashboardData({
+    required this.todayOrders,
+    required this.todayChargesInPaisa,
+    required this.totalCustomers,
+    required this.pendingDeliveries,
+    required this.outstandingInPaisa,
+    required this.recentOrders,
+  });
+}
+
+final dashboardOverviewProvider = FutureProvider.autoDispose<DashboardData>((
+  ref,
+) async {
+  final database = ref.watch(appDatabaseProvider);
+
+  final orders = await database.getAllOrders();
+  final customers = await database.getAllCustomers();
+
+  final now = DateTime.now();
+
+  final todayOrders = orders.where((order) {
+    return order.createdAt.year == now.year &&
+        order.createdAt.month == now.month &&
+        order.createdAt.day == now.day;
+  }).toList();
+
+  final todayCharges = todayOrders.fold<int>(
+    0,
+    (total, order) => total + order.totalInPaisa,
+  );
+
+  final pendingDeliveries = orders
+      .where((order) => order.processingStatus != 'Delivered')
+      .length;
+
+  var outstanding = 0;
+
+  for (final order in orders) {
+    outstanding += await database.getOutstandingBalanceInPaisa(order.id);
+  }
+
+  return DashboardData(
+    todayOrders: todayOrders.length,
+    todayChargesInPaisa: todayCharges,
+    totalCustomers: customers.length,
+    pendingDeliveries: pendingDeliveries,
+    outstandingInPaisa: outstanding,
+    recentOrders: orders.take(5).toList(),
+  );
+});
+
+// ============================================================
+// APPLICATION ENTRY POINT
+// ============================================================
 
 void main() {
   runApp(const ProviderScope(child: ChakkiFlowApp()));
@@ -32,6 +100,10 @@ class ChakkiFlowApp extends StatelessWidget {
     );
   }
 }
+
+// ============================================================
+// MAIN NAVIGATION
+// ============================================================
 
 class MainNavigation extends StatefulWidget {
   const MainNavigation({super.key});
@@ -94,13 +166,17 @@ class _MainNavigationState extends State<MainNavigation> {
   }
 }
 
+// ============================================================
 // HOME DASHBOARD
+// ============================================================
 
-class DashboardScreen extends StatelessWidget {
+class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final dashboardAsync = ref.watch(dashboardOverviewProvider);
+
     return Scaffold(
       appBar: AppBar(
         title: const Column(
@@ -112,161 +188,237 @@ class DashboardScreen extends StatelessWidget {
         ),
         actions: [
           IconButton(
-            onPressed: () {},
-            icon: const Icon(Icons.notifications_none),
-            tooltip: 'Notifications',
+            tooltip: 'Refresh Dashboard',
+            onPressed: () {
+              ref.invalidate(dashboardOverviewProvider);
+            },
+            icon: const Icon(Icons.refresh),
           ),
           const SizedBox(width: 8),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Business Overview',
-              style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
-            ),
-            const Text(
-              'کاروبار کا خلاصہ',
-              style: TextStyle(color: Colors.grey, fontSize: 15),
-            ),
-            const SizedBox(height: 20),
-
-            _SummaryCard(
-              title: "Today's Sales",
-              urduTitle: 'آج کی فروخت',
-              value: 'Rs. 0',
-              icon: Icons.account_balance_wallet_outlined,
-              color: AppTheme.primaryGreen,
-            ),
-            const SizedBox(height: 12),
-
-            Row(
-              children: const [
-                Expanded(
-                  child: _SmallSummaryCard(
-                    title: 'Orders',
-                    urduTitle: 'آرڈرز',
-                    value: '0',
-                    icon: Icons.receipt_long,
-                  ),
-                ),
-                SizedBox(width: 12),
-                Expanded(
-                  child: _SmallSummaryCard(
-                    title: 'Customers',
-                    urduTitle: 'گاہک',
-                    value: '0',
-                    icon: Icons.people_outline,
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 28),
-
-            const Text(
-              'Quick Actions',
-              style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-            ),
-            const Text('فوری کام', style: TextStyle(color: Colors.grey)),
-            const SizedBox(height: 14),
-
-            SizedBox(
-              width: double.infinity,
-              height: 58,
-              child: FilledButton.icon(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const BillingScreen(),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.add),
-                label: const Text(
-                  'New Order  |  نیا آرڈر',
-                  style: TextStyle(fontSize: 16),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            Row(
+      body: dashboardAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, stackTrace) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: _ActionCard(
-                    title: 'Products',
-                    urduTitle: 'اشیاء',
-                    icon: Icons.grain,
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const ProductScreen(),
-                        ),
-                      );
-                    },
-                  ),
+                const Icon(Icons.error_outline, size: 48, color: Colors.red),
+                const SizedBox(height: 12),
+                const Text(
+                  'Unable to load business overview',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                  textAlign: TextAlign.center,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _ActionCard(
-                    title: 'View Orders',
-                    urduTitle: 'آرڈرز دیکھیں',
-                    icon: Icons.history,
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const OrdersScreen(),
-                        ),
-                      );
-                    },
-                  ),
+                const Text(
+                  'کاروبار کا خلاصہ لوڈ نہیں ہو سکا',
+                  style: TextStyle(color: Colors.grey),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: () {
+                    ref.invalidate(dashboardOverviewProvider);
+                  },
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Try Again / دوبارہ کوشش کریں'),
                 ),
               ],
             ),
-
-            const SizedBox(height: 28),
-
-            const Text(
-              'Recent Activity',
-              style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-            ),
-            const Text('حالیہ سرگرمیاں', style: TextStyle(color: Colors.grey)),
-            const SizedBox(height: 12),
-
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Center(
-                  child: Column(
-                    children: const [
-                      Icon(Icons.inbox_outlined, size: 38, color: Colors.grey),
-                      SizedBox(height: 8),
-                      Text('No orders yet'),
-                      Text(
-                        'ابھی کوئی آرڈر موجود نہیں',
-                        style: TextStyle(color: Colors.grey),
+          ),
+        ),
+        data: (data) {
+          return RefreshIndicator(
+            onRefresh: () {
+              return ref.refresh(dashboardOverviewProvider.future);
+            },
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Business Overview',
+                    style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
+                  ),
+                  const Text(
+                    'کاروبار کا خلاصہ',
+                    style: TextStyle(color: Colors.grey, fontSize: 15),
+                  ),
+                  const SizedBox(height: 20),
+                  _SummaryCard(
+                    title: "Today's Processing Charges",
+                    urduTitle: 'آج کے پسائی کے چارجز',
+                    value: _formatMoney(data.todayChargesInPaisa),
+                    icon: Icons.account_balance_wallet_outlined,
+                    color: AppTheme.primaryGreen,
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _SmallSummaryCard(
+                          title: "Today's Orders",
+                          urduTitle: 'آج کے آرڈرز',
+                          value: data.todayOrders.toString(),
+                          icon: Icons.receipt_long,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _SmallSummaryCard(
+                          title: 'Customers',
+                          urduTitle: 'گاہک',
+                          value: data.totalCustomers.toString(),
+                          icon: Icons.people_outline,
+                        ),
                       ),
                     ],
                   ),
-                ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _SmallSummaryCard(
+                          title: 'Pending Deliveries',
+                          urduTitle: 'باقی ڈیلیوریز',
+                          value: data.pendingDeliveries.toString(),
+                          icon: Icons.pending_actions,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _SmallSummaryCard(
+                          title: 'Outstanding',
+                          urduTitle: 'باقی ادائیگی',
+                          value: _formatMoney(data.outstandingInPaisa),
+                          icon: Icons.money_off,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 28),
+                  const Text(
+                    'Quick Actions',
+                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+                  ),
+                  const Text('فوری کام', style: TextStyle(color: Colors.grey)),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 58,
+                    child: FilledButton.icon(
+                      onPressed: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const BillingScreen(),
+                          ),
+                        );
+
+                        ref.invalidate(dashboardOverviewProvider);
+                        ref.invalidate(ordersHistoryProvider);
+                      },
+                      icon: const Icon(Icons.add),
+                      label: const Text(
+                        'New Order  |  نیا آرڈر',
+                        style: TextStyle(fontSize: 16),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _ActionCard(
+                          title: 'Products',
+                          urduTitle: 'اشیاء',
+                          icon: Icons.grain,
+                          onTap: () async {
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => const ProductScreen(),
+                              ),
+                            );
+
+                            ref.invalidate(dashboardOverviewProvider);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _ActionCard(
+                          title: 'View Orders',
+                          urduTitle: 'آرڈرز دیکھیں',
+                          icon: Icons.history,
+                          onTap: () async {
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => const OrdersScreen(),
+                              ),
+                            );
+
+                            ref.invalidate(dashboardOverviewProvider);
+                            ref.invalidate(ordersHistoryProvider);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 28),
+                  const Text(
+                    'Recent Activity',
+                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+                  ),
+                  const Text(
+                    'حالیہ سرگرمیاں',
+                    style: TextStyle(color: Colors.grey),
+                  ),
+                  const SizedBox(height: 12),
+                  if (data.recentOrders.isEmpty)
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Center(
+                          child: Column(
+                            children: const [
+                              Icon(
+                                Icons.inbox_outlined,
+                                size: 38,
+                                color: Colors.grey,
+                              ),
+                              SizedBox(height: 8),
+                              Text('No orders yet'),
+                              Text(
+                                'ابھی کوئی آرڈر موجود نہیں',
+                                style: TextStyle(color: Colors.grey),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    ...data.recentOrders.map(
+                      (order) => _OrderHistoryCard(order: order),
+                    ),
+                ],
               ),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
 }
 
+// ============================================================
 // LARGE SUMMARY CARD
+// ============================================================
 
 class _SummaryCard extends StatelessWidget {
   final String title;
@@ -319,7 +471,9 @@ class _SummaryCard extends StatelessWidget {
   }
 }
 
+// ============================================================
 // SMALL SUMMARY CARD
+// ============================================================
 
 class _SmallSummaryCard extends StatelessWidget {
   final String title;
@@ -358,7 +512,9 @@ class _SmallSummaryCard extends StatelessWidget {
   }
 }
 
+// ============================================================
 // QUICK ACTION CARD
+// ============================================================
 
 class _ActionCard extends StatelessWidget {
   final String title;
@@ -398,7 +554,9 @@ class _ActionCard extends StatelessWidget {
   }
 }
 
+// ============================================================
 // ORDERS HISTORY SCREEN
+// ============================================================
 
 class OrdersScreen extends ConsumerWidget {
   const OrdersScreen({super.key});
@@ -524,64 +682,109 @@ class OrdersScreen extends ConsumerWidget {
   }
 }
 
+// ============================================================
 // ORDER HISTORY CARD
+// ============================================================
 
-class _OrderHistoryCard extends StatelessWidget {
+class _OrderHistoryCard extends ConsumerWidget {
   final Order order;
 
   const _OrderHistoryCard({required this.order});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final status = order.processingStatus;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.receipt_long, color: AppTheme.primaryGreen),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    order.invoiceNumber,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () async {
+          await Navigator.push<bool>(
+            context,
+            MaterialPageRoute(
+              builder: (context) => OrderDetailsScreen(orderId: order.id),
+            ),
+          );
+
+          // Refresh both providers when returning from order details.
+          // This covers edited and deleted orders.
+          ref.invalidate(ordersHistoryProvider);
+          ref.invalidate(dashboardOverviewProvider);
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.receipt_long, color: AppTheme.primaryGreen),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      order.invoiceNumber,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
                     ),
                   ),
+                  _OrderStatusChip(status: status),
+                ],
+              ),
+              const Divider(height: 24),
+              _OrderInfoRow(
+                icon: Icons.person_outline,
+                label: 'Customer / گاہک',
+                value: order.customerName ?? 'Walk-in Customer / عام گاہک',
+              ),
+              const SizedBox(height: 10),
+              _OrderInfoRow(
+                icon: Icons.calendar_today_outlined,
+                label: 'Date / تاریخ',
+                value: _formatDate(order.createdAt),
+              ),
+              const SizedBox(height: 10),
+              _OrderInfoRow(
+                icon: Icons.account_balance_wallet_outlined,
+                label: 'Total Charges / کل چارجز',
+                value: _formatMoney(order.totalInPaisa),
+              ),
+              const SizedBox(height: 12),
+              const Align(
+                alignment: Alignment.centerRight,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'View Details / تفصیلات دیکھیں',
+                      style: TextStyle(
+                        color: AppTheme.primaryGreen,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                      ),
+                    ),
+                    SizedBox(width: 4),
+                    Icon(
+                      Icons.arrow_forward_ios,
+                      size: 12,
+                      color: AppTheme.primaryGreen,
+                    ),
+                  ],
                 ),
-                _OrderStatusChip(status: status),
-              ],
-            ),
-            const Divider(height: 24),
-            _OrderInfoRow(
-              icon: Icons.person_outline,
-              label: 'Customer / گاہک',
-              value: order.customerName ?? 'Walk-in Customer / عام گاہک',
-            ),
-            const SizedBox(height: 10),
-            _OrderInfoRow(
-              icon: Icons.calendar_today_outlined,
-              label: 'Date / تاریخ',
-              value: _formatDate(order.createdAt),
-            ),
-            const SizedBox(height: 10),
-            _OrderInfoRow(
-              icon: Icons.account_balance_wallet_outlined,
-              label: 'Total Charges / کل چارجز',
-              value: _formatMoney(order.totalInPaisa),
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
+
+// ============================================================
+// ORDER STATUS CHIP
+// ============================================================
 
 class _OrderStatusChip extends StatelessWidget {
   final String status;
@@ -605,6 +808,10 @@ class _OrderStatusChip extends StatelessWidget {
     );
   }
 }
+
+// ============================================================
+// ORDER INFORMATION ROW
+// ============================================================
 
 class _OrderInfoRow extends StatelessWidget {
   final IconData icon;
@@ -641,6 +848,10 @@ class _OrderInfoRow extends StatelessWidget {
   }
 }
 
+// ============================================================
+// FORMATTING HELPERS
+// ============================================================
+
 String _formatMoney(int paisa) {
   return 'Rs. ${(paisa / 100).toStringAsFixed(2)}';
 }
@@ -653,7 +864,9 @@ String _formatDate(DateTime date) {
   return '$day/$month/$year';
 }
 
-// PLACEHOLDER SCREENS
+// ============================================================
+// REPORTS SCREEN
+// ============================================================
 
 class ReportsScreen extends StatelessWidget {
   const ReportsScreen({super.key});
@@ -670,6 +883,10 @@ class ReportsScreen extends StatelessWidget {
   }
 }
 
+// ============================================================
+// SETTINGS SCREEN
+// ============================================================
+
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -685,7 +902,9 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
-// REUSABLE PLACEHOLDER
+// ============================================================
+// REUSABLE PLACEHOLDER SCREEN
+// ============================================================
 
 class _PlaceholderScreen extends StatelessWidget {
   final String title;
