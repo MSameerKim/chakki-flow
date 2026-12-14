@@ -277,7 +277,7 @@ void main() {
     final order = await database.getOrderById(orderId);
 
     expect(order, isNotNull);
-    expect(order!.processingStatus, 'Ready');
+    expect(order!.processingStatus, 'Delivered');
     expect(order.deliveredFlourWeightGrams, 23000);
     expect(order.deliveredAt, isNotNull);
 

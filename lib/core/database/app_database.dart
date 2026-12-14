@@ -62,7 +62,7 @@ class Orders extends Table {
   // Total processing charges, including additional charges.
   IntColumn get totalInPaisa => integer()();
 
-  // Processing workflow: Received, Processing, or Ready.
+  // Processing workflow: Received, Processing, Ready, or Delivered.
   TextColumn get processingStatus =>
       text().withDefault(const Constant('Received'))();
 
@@ -483,7 +483,8 @@ class AppDatabase extends _$AppDatabase {
             orders,
           )..where((table) => table.id.equals(orderId))).write(
             OrdersCompanion(
-              processingStatus: const Value('Ready'),
+              // Delivery means flour has actually been handed over.
+              processingStatus: const Value('Delivered'),
               deliveredFlourWeightGrams: Value(deliveredFlourWeightGrams),
               deliveredAt: Value(deliveredAt ?? DateTime.now()),
             ),
