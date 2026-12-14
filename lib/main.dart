@@ -1,10 +1,19 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/database/app_database.dart';
+import 'core/database/database_provider.dart';
 import 'core/theme/app_theme.dart';
 import 'features/products/screens/product_screen.dart';
 import 'features/customers/screens/customers_screen.dart';
 import 'features/orders/screens/billing_screen.dart';
+
+final ordersHistoryProvider = FutureProvider.autoDispose<List<Order>>((
+  ref,
+) async {
+  final database = ref.watch(appDatabaseProvider);
+  return database.getAllOrders();
+});
 
 void main() {
   runApp(const ProviderScope(child: ChakkiFlowApp()));
@@ -125,7 +134,6 @@ class DashboardScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
 
-            // Today's sales
             _SummaryCard(
               title: "Today's Sales",
               urduTitle: 'آج کی فروخت',
@@ -135,7 +143,6 @@ class DashboardScreen extends StatelessWidget {
             ),
             const SizedBox(height: 12),
 
-            // Orders
             Row(
               children: const [
                 Expanded(
@@ -212,7 +219,14 @@ class DashboardScreen extends StatelessWidget {
                     title: 'View Orders',
                     urduTitle: 'آرڈرز دیکھیں',
                     icon: Icons.history,
-                    onTap: () => _showComingSoon(context, 'Orders'),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const OrdersScreen(),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ],
@@ -384,22 +398,262 @@ class _ActionCard extends StatelessWidget {
   }
 }
 
-// PLACEHOLDER SCREENS
+// ORDERS HISTORY SCREEN
 
-class OrdersScreen extends StatelessWidget {
+class OrdersScreen extends ConsumerWidget {
   const OrdersScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return const _PlaceholderScreen(
-      title: 'Orders',
-      urduTitle: 'آرڈرز',
-      icon: Icons.receipt_long,
-      description: 'Your order history will appear here.',
-      urduDescription: 'آپ کے آرڈرز یہاں دکھائے جائیں گے۔',
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ordersAsync = ref.watch(ordersHistoryProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Order History',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            Text('آرڈرز کی تفصیلات', style: TextStyle(fontSize: 12)),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: () => ref.invalidate(ordersHistoryProvider),
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: ordersAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, stackTrace) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline, size: 48, color: Colors.red),
+                const SizedBox(height: 12),
+                const Text(
+                  'Unable to load orders',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const Text(
+                  'آرڈرز لوڈ نہیں ہو سکے',
+                  style: TextStyle(color: Colors.grey),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: () => ref.invalidate(ordersHistoryProvider),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Try Again / دوبارہ کوشش کریں'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        data: (orders) {
+          if (orders.isEmpty) {
+            return RefreshIndicator(
+              onRefresh: () {
+                return ref.refresh(ordersHistoryProvider.future);
+              },
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: const [
+                  SizedBox(height: 150),
+                  Icon(
+                    Icons.receipt_long_outlined,
+                    size: 64,
+                    color: Colors.grey,
+                  ),
+                  SizedBox(height: 16),
+                  Center(
+                    child: Text(
+                      'No orders yet',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  Center(
+                    child: Text(
+                      'ابھی کوئی آرڈر موجود نہیں',
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                  ),
+                  SizedBox(height: 8),
+                  Center(
+                    child: Text(
+                      'New grain intakes will appear here.',
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          return RefreshIndicator(
+            onRefresh: () {
+              return ref.refresh(ordersHistoryProvider.future);
+            },
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text(
+                  '${orders.length} order(s) / کل آرڈرز',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ...orders.map((order) => _OrderHistoryCard(order: order)),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }
+
+// ORDER HISTORY CARD
+
+class _OrderHistoryCard extends StatelessWidget {
+  final Order order;
+
+  const _OrderHistoryCard({required this.order});
+
+  @override
+  Widget build(BuildContext context) {
+    final status = order.processingStatus;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.receipt_long, color: AppTheme.primaryGreen),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    order.invoiceNumber,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+                _OrderStatusChip(status: status),
+              ],
+            ),
+            const Divider(height: 24),
+            _OrderInfoRow(
+              icon: Icons.person_outline,
+              label: 'Customer / گاہک',
+              value: order.customerName ?? 'Walk-in Customer / عام گاہک',
+            ),
+            const SizedBox(height: 10),
+            _OrderInfoRow(
+              icon: Icons.calendar_today_outlined,
+              label: 'Date / تاریخ',
+              value: _formatDate(order.createdAt),
+            ),
+            const SizedBox(height: 10),
+            _OrderInfoRow(
+              icon: Icons.account_balance_wallet_outlined,
+              label: 'Total Charges / کل چارجز',
+              value: _formatMoney(order.totalInPaisa),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _OrderStatusChip extends StatelessWidget {
+  final String status;
+
+  const _OrderStatusChip({required this.status});
+
+  @override
+  Widget build(BuildContext context) {
+    final label = switch (status) {
+      'Received' => 'Received / موصول',
+      'Processing' => 'Processing / پسائی جاری',
+      'Ready' => 'Ready / تیار',
+      'Delivered' => 'Delivered / حوالے کر دیا',
+      _ => status,
+    };
+
+    return Chip(
+      label: Text(label, style: const TextStyle(fontSize: 11)),
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+    );
+  }
+}
+
+class _OrderInfoRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+
+  const _OrderInfoRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: Colors.grey),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(color: Colors.grey, fontSize: 13),
+          ),
+        ),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+String _formatMoney(int paisa) {
+  return 'Rs. ${(paisa / 100).toStringAsFixed(2)}';
+}
+
+String _formatDate(DateTime date) {
+  final day = date.day.toString().padLeft(2, '0');
+  final month = date.month.toString().padLeft(2, '0');
+  final year = date.year.toString();
+
+  return '$day/$month/$year';
+}
+
+// PLACEHOLDER SCREENS
 
 class ReportsScreen extends StatelessWidget {
   const ReportsScreen({super.key});
@@ -489,9 +743,4 @@ class _PlaceholderScreen extends StatelessWidget {
       ),
     );
   }
-}
-
-void _showComingSoon(BuildContext context, String feature) {
-  ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text('$feature module is coming soon.')));
 }
