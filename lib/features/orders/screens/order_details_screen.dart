@@ -287,6 +287,11 @@ class _OrderDetailsContent extends ConsumerWidget {
                   ),
                   const SizedBox(height: 14),
                   _StatusChip(status: order.processingStatus),
+                  const SizedBox(height: 14),
+
+                  // PROCESSING CONTROLS
+                  _ProcessingControls(order: order),
+
                   const Divider(height: 24),
                   _InfoRow(
                     label: 'Order Date / تاریخ',
@@ -383,10 +388,7 @@ class _OrderDetailsContent extends ConsumerWidget {
             )
           else
             ...items.asMap().entries.map((entry) {
-              final index = entry.key;
-              final item = entry.value;
-
-              return _GrainItemCard(index: index + 1, item: item);
+              return _GrainItemCard(index: entry.key + 1, item: entry.value);
             }),
 
           const SizedBox(height: 10),
@@ -556,10 +558,10 @@ class _OrderDetailsContent extends ConsumerWidget {
             )
           else
             ...payments.asMap().entries.map((entry) {
-              final index = entry.key;
-              final payment = entry.value;
-
-              return _PaymentHistoryCard(payment: payment, index: index + 1);
+              return _PaymentHistoryCard(
+                payment: entry.value,
+                index: entry.key + 1,
+              );
             }),
 
           // DELIVERY INFORMATION
@@ -606,6 +608,230 @@ class _OrderDetailsContent extends ConsumerWidget {
         ],
       ),
     );
+  }
+}
+
+// PROCESSING STATUS CONTROLS
+
+class _ProcessingControls extends ConsumerWidget {
+  final Order order;
+
+  const _ProcessingControls({required this.order});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isDelivered =
+        order.processingStatus == 'Delivered' || order.deliveredAt != null;
+
+    if (isDelivered) {
+      return const SizedBox.shrink();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Processing Status / کام کی صورتحال',
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 8),
+
+        DropdownButtonFormField<String>(
+          initialValue: order.processingStatus,
+          decoration: const InputDecoration(
+            border: OutlineInputBorder(),
+            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          ),
+          items: const [
+            DropdownMenuItem(
+              value: 'Received',
+              child: Text('Received / موصول'),
+            ),
+            DropdownMenuItem(
+              value: 'Processing',
+              child: Text('Processing / پسائی جاری'),
+            ),
+            DropdownMenuItem(value: 'Ready', child: Text('Ready / تیار')),
+          ],
+          onChanged: (newStatus) async {
+            if (newStatus == null || newStatus == order.processingStatus) {
+              return;
+            }
+
+            try {
+              final database = ref.read(appDatabaseProvider);
+
+              await database.updateProcessingStatus(order.id, newStatus);
+
+              ref.invalidate(orderDetailsProvider(order.id));
+
+              if (!context.mounted) return;
+
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Status updated to $newStatus / صورتحال تبدیل ہو گئی',
+                  ),
+                ),
+              );
+            } catch (error) {
+              if (!context.mounted) return;
+
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Unable to update status / صورتحال تبدیل نہیں ہو سکی\n'
+                    '$error',
+                  ),
+                  duration: const Duration(seconds: 5),
+                ),
+              );
+            }
+          },
+        ),
+
+        if (order.processingStatus == 'Ready') ...[
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () {
+                _showDeliveryDialog(context, ref, order);
+              },
+              icon: const Icon(Icons.local_shipping_outlined),
+              label: const Text('Mark as Delivered / حوالہ کر دیا'),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+// DELIVERY DIALOG
+
+Future<void> _showDeliveryDialog(
+  BuildContext context,
+  WidgetRef ref,
+  Order order,
+) async {
+  final weightController = TextEditingController();
+  String? validationError;
+
+  try {
+    final deliveredWeight = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Complete Delivery\nحوالگی مکمل کریں'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Invoice: ${order.invoiceNumber}'),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Enter the actual weight of flour returned to the customer.',
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'گاہک کو واپس کیے گئے آٹے کا اصل وزن درج کریں۔',
+                    style: TextStyle(color: Colors.grey, fontSize: 13),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: weightController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Flour Returned (kg) / آٹے کا وزن',
+                      hintText: 'e.g. 24.50',
+                      suffixText: 'kg',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  if (validationError != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      validationError!,
+                      style: const TextStyle(color: Colors.red, fontSize: 13),
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                  },
+                  child: const Text('Cancel / منسوخ'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    final weight = double.tryParse(
+                      weightController.text.trim(),
+                    );
+
+                    if (weight == null || !weight.isFinite || weight <= 0) {
+                      setDialogState(() {
+                        validationError =
+                            'Enter a valid weight greater than zero.';
+                      });
+                      return;
+                    }
+
+                    Navigator.pop(dialogContext, weight);
+                  },
+                  child: const Text('Confirm Delivery / تصدیق کریں'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (deliveredWeight == null) return;
+
+    final weightInGrams = (deliveredWeight * 1000).round();
+
+    if (weightInGrams <= 0) {
+      throw ArgumentError('Delivery weight is too small.');
+    }
+
+    final database = ref.read(appDatabaseProvider);
+
+    await database.deliverOrder(
+      orderId: order.id,
+      deliveredFlourWeightGrams: weightInGrams,
+    );
+
+    ref.invalidate(orderDetailsProvider(order.id));
+
+    if (!context.mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Delivery completed successfully / حوالگی مکمل ہو گئی'),
+      ),
+    );
+  } catch (error) {
+    if (!context.mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Unable to complete delivery / حوالگی مکمل نہیں ہو سکی\n'
+          '$error',
+        ),
+        duration: const Duration(seconds: 5),
+      ),
+    );
+  } finally {
+    weightController.dispose();
   }
 }
 
@@ -737,7 +963,8 @@ Future<void> _showAddPaymentDialog(
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Unable to save payment / ادائیگی محفوظ نہیں ہو سکی\n$error',
+          'Unable to save payment / ادائیگی محفوظ نہیں ہو سکی\n'
+          '$error',
         ),
         duration: const Duration(seconds: 5),
       ),

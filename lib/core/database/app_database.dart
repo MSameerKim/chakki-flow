@@ -610,6 +610,7 @@ class AppDatabase extends _$AppDatabase {
   // ------------------------------------
 
   // Update processing status.
+  // Delivered orders cannot be changed.
   Future<bool> updateProcessingStatus(int orderId, String status) async {
     const allowedStatuses = ['Received', 'Processing', 'Ready'];
 
@@ -623,7 +624,7 @@ class AppDatabase extends _$AppDatabase {
       throw StateError('Order does not exist.');
     }
 
-    if (order.deliveredAt != null) {
+    if (order.deliveredAt != null || order.processingStatus == 'Delivered') {
       throw StateError('This order has already been delivered.');
     }
 
@@ -635,6 +636,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   // Record the complete flour delivery exactly once.
+  // Only orders marked Ready can be delivered.
   Future<bool> deliverOrder({
     required int orderId,
     required int deliveredFlourWeightGrams,
@@ -651,8 +653,12 @@ class AppDatabase extends _$AppDatabase {
         throw StateError('Order does not exist.');
       }
 
-      if (order.deliveredAt != null) {
+      if (order.deliveredAt != null || order.processingStatus == 'Delivered') {
         throw StateError('This order has already been delivered.');
+      }
+
+      if (order.processingStatus != 'Ready') {
+        throw StateError('Only Ready orders can be delivered.');
       }
 
       final updatedRows =

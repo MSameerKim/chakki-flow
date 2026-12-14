@@ -267,6 +267,10 @@ void main() {
   test('records complete flour delivery', () async {
     final orderId = await _createTestOrder(database);
 
+    // Move the order through the processing workflow.
+    await database.updateProcessingStatus(orderId, 'Processing');
+    await database.updateProcessingStatus(orderId, 'Ready');
+
     // Customer brought 25 kg grain.
     // The returned flour weighs 23 kg.
     await database.deliverOrder(
@@ -287,6 +291,9 @@ void main() {
 
   test('does not allow a second flour delivery', () async {
     final orderId = await _createTestOrder(database);
+
+    await database.updateProcessingStatus(orderId, 'Processing');
+    await database.updateProcessingStatus(orderId, 'Ready');
 
     await database.deliverOrder(
       orderId: orderId,
@@ -315,6 +322,9 @@ void main() {
 
   test('does not allow processing updates after delivery', () async {
     final orderId = await _createTestOrder(database);
+
+    await database.updateProcessingStatus(orderId, 'Processing');
+    await database.updateProcessingStatus(orderId, 'Ready');
 
     await database.deliverOrder(
       orderId: orderId,
@@ -363,9 +373,7 @@ void main() {
     final orderId = await _createTestOrder(database);
 
     await database.addPayment(orderId: orderId, amountInPaisa: 100000);
-
     await database.addPayment(orderId: orderId, amountInPaisa: 150000);
-
     await database.addPayment(orderId: orderId, amountInPaisa: 100000);
 
     expect(await database.getTotalPaidInPaisa(orderId), 350000);
