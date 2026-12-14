@@ -15,8 +15,11 @@ void main() {
     await database.close();
   });
 
+  // ------------------------------------
+  // ORDER CREATION TESTS
+  // ------------------------------------
+
   test('creates an order with the correct product price', () async {
-    // Arrange: Add wheat at Rs. 1,400 per 10 kg.
     final productId = await database.addProduct(
       ProductsCompanion.insert(
         name: 'Wheat',
@@ -25,18 +28,18 @@ void main() {
       ),
     );
 
-    // Act: Create an order for 25 kg of wheat.
     final orderId = await database.createOrder(
       items: [OrderItemInput(productId: productId, quantityGrams: 25000)],
     );
 
-    // Retrieve the saved order and its items.
     final order = await database.getOrderById(orderId);
     final orderItems = await database.getOrderItems(orderId);
 
-    // Assert: 25 kg at Rs. 1,400 per 10 kg = Rs. 3,500.
     expect(order, isNotNull);
     expect(order!.totalInPaisa, 350000);
+    expect(order.processingStatus, 'Received');
+    expect(order.deliveredAt, isNull);
+    expect(order.deliveredFlourWeightGrams, isNull);
 
     expect(orderItems.length, 1);
     expect(orderItems.first.productName, 'Wheat');
@@ -45,7 +48,6 @@ void main() {
   });
 
   test('creates an order with multiple products', () async {
-    // Arrange: Add three products.
     final wheatId = await database.addProduct(
       ProductsCompanion.insert(
         name: 'Wheat',
@@ -70,7 +72,6 @@ void main() {
       ),
     );
 
-    // Act: Create one order containing all three products.
     final orderId = await database.createOrder(
       items: [
         OrderItemInput(productId: wheatId, quantityGrams: 25000),
@@ -82,7 +83,6 @@ void main() {
     final order = await database.getOrderById(orderId);
     final items = await database.getOrderItems(orderId);
 
-    // Assert: Wheat 3500 + Rice 1000 + Corn 1000 = 5500.
     expect(order, isNotNull);
     expect(order!.totalInPaisa, 550000);
     expect(items.length, 3);
@@ -93,7 +93,6 @@ void main() {
   });
 
   test('preserves historical product price after product update', () async {
-    // Arrange: Create wheat at Rs. 1,400 per 10 kg.
     final productId = await database.addProduct(
       ProductsCompanion.insert(
         name: 'Wheat',
@@ -102,25 +101,20 @@ void main() {
       ),
     );
 
-    // Create an order for 25 kg.
     final orderId = await database.createOrder(
       items: [OrderItemInput(productId: productId, quantityGrams: 25000)],
     );
 
-    // Change the current wheat price to Rs. 1,600 per 10 kg.
     await database.updateProduct(
       productId,
       ProductsCompanion(priceInPaisa: const Value(160000)),
     );
 
-    // Retrieve the original order.
     final order = await database.getOrderById(orderId);
     final items = await database.getOrderItems(orderId);
 
-    // The old invoice must retain the original price.
     expect(order, isNotNull);
     expect(order!.totalInPaisa, 350000);
-
     expect(items.first.priceInPaisa, 140000);
     expect(items.first.lineTotalInPaisa, 350000);
   });
@@ -144,12 +138,10 @@ void main() {
       throwsA(anything),
     );
 
-    // No order should have been saved.
     expect(await database.getAllOrders(), isEmpty);
   });
 
   test('adds additional charges to the order total', () async {
-    // Arrange: Add wheat and rice.
     final wheatId = await database.addProduct(
       ProductsCompanion.insert(
         name: 'Wheat',
@@ -166,7 +158,6 @@ void main() {
       ),
     );
 
-    // Act: Create an order with Rs. 100 additional charges.
     final orderId = await database.createOrder(
       items: [
         OrderItemInput(productId: wheatId, quantityGrams: 25000),
@@ -178,11 +169,6 @@ void main() {
     final order = await database.getOrderById(orderId);
     final items = await database.getOrderItems(orderId);
 
-    // Assert:
-    // Wheat = Rs. 3,500
-    // Rice = Rs. 1,000
-    // Additional charges = Rs. 100
-    // Total = Rs. 4,600
     expect(order, isNotNull);
     expect(order!.additionalChargesInPaisa, 10000);
     expect(order.totalInPaisa, 460000);
@@ -190,7 +176,6 @@ void main() {
   });
 
   test('preserves customer details in the order snapshot', () async {
-    // Arrange: Create a customer.
     final customerId = await database.addCustomer(
       CustomersCompanion.insert(
         name: 'Ali',
@@ -198,7 +183,6 @@ void main() {
       ),
     );
 
-    // Add a product.
     final productId = await database.addProduct(
       ProductsCompanion.insert(
         name: 'Wheat',
@@ -207,13 +191,11 @@ void main() {
       ),
     );
 
-    // Create an order for this customer.
     final orderId = await database.createOrder(
       customerId: customerId,
       items: [OrderItemInput(productId: productId, quantityGrams: 10000)],
     );
 
-    // Change the customer's profile.
     await database.updateCustomer(
       customerId,
       CustomersCompanion(
@@ -222,17 +204,14 @@ void main() {
       ),
     );
 
-    // Retrieve the original order.
     final order = await database.getOrderById(orderId);
 
-    // Original customer details must remain unchanged.
     expect(order, isNotNull);
     expect(order!.customerName, 'Ali');
     expect(order.customerPhone, '03001234567');
   });
 
   test('creates an order without a registered customer', () async {
-    // Arrange: Add a product.
     final productId = await database.addProduct(
       ProductsCompanion.insert(
         name: 'Wheat',
@@ -241,18 +220,252 @@ void main() {
       ),
     );
 
-    // Act: Create an order without customerId.
     final orderId = await database.createOrder(
       items: [OrderItemInput(productId: productId, quantityGrams: 20000)],
     );
 
     final order = await database.getOrderById(orderId);
 
-    // Assert: Order exists without customer information.
     expect(order, isNotNull);
     expect(order!.customerId, isNull);
     expect(order.customerName, isNull);
     expect(order.customerPhone, isNull);
     expect(order.totalInPaisa, 280000);
   });
+
+  // ------------------------------------
+  // PROCESSING TESTS
+  // ------------------------------------
+
+  test('updates processing status correctly', () async {
+    final orderId = await _createTestOrder(database);
+
+    await database.updateProcessingStatus(orderId, 'Processing');
+
+    var order = await database.getOrderById(orderId);
+    expect(order!.processingStatus, 'Processing');
+
+    await database.updateProcessingStatus(orderId, 'Ready');
+
+    order = await database.getOrderById(orderId);
+    expect(order!.processingStatus, 'Ready');
+  });
+
+  test('rejects an invalid processing status', () async {
+    final orderId = await _createTestOrder(database);
+
+    await expectLater(
+      database.updateProcessingStatus(orderId, 'Delivered'),
+      throwsArgumentError,
+    );
+  });
+
+  // ------------------------------------
+  // DELIVERY TESTS
+  // ------------------------------------
+
+  test('records complete flour delivery', () async {
+    final orderId = await _createTestOrder(database);
+
+    // Customer brought 25 kg grain.
+    // The returned flour weighs 23 kg.
+    await database.deliverOrder(
+      orderId: orderId,
+      deliveredFlourWeightGrams: 23000,
+    );
+
+    final order = await database.getOrderById(orderId);
+
+    expect(order, isNotNull);
+    expect(order!.processingStatus, 'Ready');
+    expect(order.deliveredFlourWeightGrams, 23000);
+    expect(order.deliveredAt, isNotNull);
+
+    // Processing charges remain based on the original 25 kg.
+    expect(order.totalInPaisa, 350000);
+  });
+
+  test('does not allow a second flour delivery', () async {
+    final orderId = await _createTestOrder(database);
+
+    await database.deliverOrder(
+      orderId: orderId,
+      deliveredFlourWeightGrams: 23000,
+    );
+
+    await expectLater(
+      database.deliverOrder(orderId: orderId, deliveredFlourWeightGrams: 22000),
+      throwsStateError,
+    );
+  });
+
+  test('does not allow zero or negative flour weight', () async {
+    final orderId = await _createTestOrder(database);
+
+    await expectLater(
+      database.deliverOrder(orderId: orderId, deliveredFlourWeightGrams: 0),
+      throwsArgumentError,
+    );
+
+    await expectLater(
+      database.deliverOrder(orderId: orderId, deliveredFlourWeightGrams: -1000),
+      throwsArgumentError,
+    );
+  });
+
+  test('does not allow processing updates after delivery', () async {
+    final orderId = await _createTestOrder(database);
+
+    await database.deliverOrder(
+      orderId: orderId,
+      deliveredFlourWeightGrams: 23000,
+    );
+
+    await expectLater(
+      database.updateProcessingStatus(orderId, 'Processing'),
+      throwsStateError,
+    );
+  });
+
+  // ------------------------------------
+  // PAYMENT TESTS
+  // ------------------------------------
+
+  test('new order initially has unpaid status', () async {
+    final orderId = await _createTestOrder(database);
+
+    expect(await database.getTotalPaidInPaisa(orderId), 0);
+    expect(await database.getOutstandingBalanceInPaisa(orderId), 350000);
+    expect(await database.getPaymentStatus(orderId), 'Unpaid');
+  });
+
+  test('records a single payment correctly', () async {
+    final orderId = await _createTestOrder(database);
+
+    await database.addPayment(
+      orderId: orderId,
+      amountInPaisa: 100000,
+      note: 'First payment',
+    );
+
+    expect(await database.getTotalPaidInPaisa(orderId), 100000);
+    expect(await database.getOutstandingBalanceInPaisa(orderId), 250000);
+    expect(await database.getPaymentStatus(orderId), 'Partially Paid');
+
+    final payments = await database.getPaymentsForOrder(orderId);
+
+    expect(payments.length, 1);
+    expect(payments.first.amountInPaisa, 100000);
+    expect(payments.first.note, 'First payment');
+  });
+
+  test('supports multiple installment payments', () async {
+    final orderId = await _createTestOrder(database);
+
+    await database.addPayment(orderId: orderId, amountInPaisa: 100000);
+
+    await database.addPayment(orderId: orderId, amountInPaisa: 150000);
+
+    await database.addPayment(orderId: orderId, amountInPaisa: 100000);
+
+    expect(await database.getTotalPaidInPaisa(orderId), 350000);
+    expect(await database.getOutstandingBalanceInPaisa(orderId), 0);
+    expect(await database.getPaymentStatus(orderId), 'Paid');
+
+    final payments = await database.getPaymentsForOrder(orderId);
+    expect(payments.length, 3);
+  });
+
+  test('rejects payment greater than outstanding balance', () async {
+    final orderId = await _createTestOrder(database);
+
+    await database.addPayment(orderId: orderId, amountInPaisa: 300000);
+
+    await expectLater(
+      database.addPayment(orderId: orderId, amountInPaisa: 60000),
+      throwsArgumentError,
+    );
+
+    expect(await database.getTotalPaidInPaisa(orderId), 300000);
+    expect(await database.getOutstandingBalanceInPaisa(orderId), 50000);
+  });
+
+  test('rejects zero and negative payments', () async {
+    final orderId = await _createTestOrder(database);
+
+    await expectLater(
+      database.addPayment(orderId: orderId, amountInPaisa: 0),
+      throwsArgumentError,
+    );
+
+    await expectLater(
+      database.addPayment(orderId: orderId, amountInPaisa: -1000),
+      throwsArgumentError,
+    );
+  });
+
+  test('does not accept payments after an order is fully paid', () async {
+    final orderId = await _createTestOrder(database);
+
+    await database.addPayment(orderId: orderId, amountInPaisa: 350000);
+
+    await expectLater(
+      database.addPayment(orderId: orderId, amountInPaisa: 100),
+      throwsStateError,
+    );
+  });
+
+  test('calculates outstanding balance across customer orders', () async {
+    final customerId = await database.addCustomer(
+      CustomersCompanion.insert(name: 'Ali'),
+    );
+
+    final productId = await database.addProduct(
+      ProductsCompanion.insert(
+        name: 'Wheat',
+        priceInPaisa: 140000,
+        pricingQuantityGrams: 10000,
+      ),
+    );
+
+    final firstOrderId = await database.createOrder(
+      customerId: customerId,
+      items: [OrderItemInput(productId: productId, quantityGrams: 10000)],
+    );
+
+    final secondOrderId = await database.createOrder(
+      customerId: customerId,
+      items: [OrderItemInput(productId: productId, quantityGrams: 20000)],
+    );
+
+    // First order: Rs. 1,400. Pay Rs. 400.
+    await database.addPayment(orderId: firstOrderId, amountInPaisa: 40000);
+
+    // Second order: Rs. 2,800. Pay Rs. 800.
+    await database.addPayment(orderId: secondOrderId, amountInPaisa: 80000);
+
+    // Outstanding: Rs. 1,000 + Rs. 2,000 = Rs. 3,000.
+    expect(
+      await database.getCustomerOutstandingBalanceInPaisa(customerId),
+      300000,
+    );
+  });
+}
+
+// ------------------------------------
+// TEST HELPER
+// ------------------------------------
+
+Future<int> _createTestOrder(AppDatabase database) async {
+  final productId = await database.addProduct(
+    ProductsCompanion.insert(
+      name: 'Wheat',
+      priceInPaisa: 140000,
+      pricingQuantityGrams: 10000,
+    ),
+  );
+
+  return database.createOrder(
+    items: [OrderItemInput(productId: productId, quantityGrams: 25000)],
+  );
 }

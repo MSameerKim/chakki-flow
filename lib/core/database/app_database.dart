@@ -55,12 +55,23 @@ class Orders extends Table {
 
   TextColumn get customerPhone => text().nullable()();
 
-  // One combined additional charge per order.
+  // Additional charges for the order.
   IntColumn get additionalChargesInPaisa =>
       integer().withDefault(const Constant(0))();
 
-  // Final total, including additional charges.
+  // Total processing charges, including additional charges.
   IntColumn get totalInPaisa => integer()();
+
+  // Processing workflow: Received, Processing, or Ready.
+  TextColumn get processingStatus =>
+      text().withDefault(const Constant('Received'))();
+
+  // Actual flour weight returned to the customer.
+  // This does not affect processing charges.
+  IntColumn get deliveredFlourWeightGrams => integer().nullable()();
+
+  // Null means flour has not yet been delivered.
+  DateTimeColumn get deliveredAt => dateTime().nullable()();
 
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
@@ -81,22 +92,43 @@ class OrderItems extends Table {
     onDelete: KeyAction.setNull,
   )();
 
-  // Historical product information.
+  // Historical grain/product information.
   TextColumn get productName => text()();
 
+  // Historical processing rate.
   IntColumn get priceInPaisa => integer()();
 
   IntColumn get pricingQuantityGrams => integer()();
 
+  // Grain weight received from the customer.
   IntColumn get quantityGrams => integer()();
 
-  // Saved line total for this product.
+  // Saved processing charge for this grain item.
   IntColumn get lineTotalInPaisa => integer()();
+}
+
+// PAYMENTS TABLE
+
+class Payments extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  // Every payment belongs to an order.
+  IntColumn get orderId =>
+      integer().references(Orders, #id, onDelete: KeyAction.cascade)();
+
+  // Payment amount stored in paisa.
+  IntColumn get amountInPaisa => integer()();
+
+  // Date and time when the customer paid.
+  DateTimeColumn get paidAt => dateTime().withDefault(currentDateAndTime)();
+
+  // Optional payment note.
+  TextColumn get note => text().nullable()();
 }
 
 // DATABASE
 
-@DriftDatabase(tables: [Products, Customers, Orders, OrderItems])
+@DriftDatabase(tables: [Products, Customers, Orders, OrderItems, Payments])
 class AppDatabase extends _$AppDatabase {
   AppDatabase()
     : super(
@@ -236,7 +268,7 @@ class AppDatabase extends _$AppDatabase {
   // ORDER METHODS
   // ------------------------------------
 
-  // CREATE: Save an order and all its items atomically.
+  // CREATE: Save an order and all its grain intake items atomically.
   Future<int> createOrder({
     int? customerId,
     required List<OrderItemInput> items,
@@ -268,7 +300,7 @@ class AppDatabase extends _$AppDatabase {
         savedCustomerPhone = customer.phoneNumber;
       }
 
-      // Prepare historical product information.
+      // Prepare historical grain and pricing information.
       final preparedItems =
           <
             ({
@@ -285,10 +317,12 @@ class AppDatabase extends _$AppDatabase {
 
       for (final item in items) {
         if (item.quantityGrams <= 0) {
-          throw ArgumentError('Product quantity must be greater than zero.');
+          throw ArgumentError(
+            'Received grain weight must be greater than zero.',
+          );
         }
 
-        // Only active products can be sold.
+        // Only active grain types can be selected.
         final product =
             await (select(products)
                   ..where((table) => table.id.equals(item.productId))
@@ -305,7 +339,7 @@ class AppDatabase extends _$AppDatabase {
           throw StateError('Product pricing information is invalid.');
         }
 
-        // Calculate the line total using the current product price.
+        // Processing charges are calculated from grain received.
         final lineTotal =
             (product.priceInPaisa *
                     item.quantityGrams /
@@ -324,7 +358,6 @@ class AppDatabase extends _$AppDatabase {
         ));
       }
 
-      // Calculate the complete bill.
       final totalInPaisa = subtotalInPaisa + additionalChargesInPaisa;
 
       // Generate a unique invoice number.
@@ -348,7 +381,7 @@ class AppDatabase extends _$AppDatabase {
         ),
       );
 
-      // Insert all order items using the actual order ID.
+      // Insert all grain intake items.
       for (final item in preparedItems) {
         await into(orderItems).insert(
           OrderItemsCompanion.insert(
@@ -396,11 +429,192 @@ class AppDatabase extends _$AppDatabase {
   }
 
   // ------------------------------------
+  // PROCESSING AND DELIVERY METHODS
+  // ------------------------------------
+
+  // Update processing status.
+  Future<bool> updateProcessingStatus(int orderId, String status) async {
+    const allowedStatuses = ['Received', 'Processing', 'Ready'];
+
+    if (!allowedStatuses.contains(status)) {
+      throw ArgumentError('Invalid processing status.');
+    }
+
+    final order = await getOrderById(orderId);
+
+    if (order == null) {
+      throw StateError('Order does not exist.');
+    }
+
+    if (order.deliveredAt != null) {
+      throw StateError('This order has already been delivered.');
+    }
+
+    final updatedRows =
+        await (update(orders)..where((table) => table.id.equals(orderId)))
+            .write(OrdersCompanion(processingStatus: Value(status)));
+
+    return updatedRows > 0;
+  }
+
+  // Record the complete flour delivery exactly once.
+  Future<bool> deliverOrder({
+    required int orderId,
+    required int deliveredFlourWeightGrams,
+    DateTime? deliveredAt,
+  }) async {
+    if (deliveredFlourWeightGrams <= 0) {
+      throw ArgumentError('Delivered flour weight must be greater than zero.');
+    }
+
+    return transaction(() async {
+      final order = await getOrderById(orderId);
+
+      if (order == null) {
+        throw StateError('Order does not exist.');
+      }
+
+      if (order.deliveredAt != null) {
+        throw StateError('This order has already been delivered.');
+      }
+
+      final updatedRows =
+          await (update(
+            orders,
+          )..where((table) => table.id.equals(orderId))).write(
+            OrdersCompanion(
+              processingStatus: const Value('Ready'),
+              deliveredFlourWeightGrams: Value(deliveredFlourWeightGrams),
+              deliveredAt: Value(deliveredAt ?? DateTime.now()),
+            ),
+          );
+
+      return updatedRows > 0;
+    });
+  }
+
+  // ------------------------------------
+  // PAYMENT METHODS
+  // ------------------------------------
+
+  // Record a payment against an order.
+  Future<int> addPayment({
+    required int orderId,
+    required int amountInPaisa,
+    DateTime? paidAt,
+    String? note,
+  }) async {
+    if (amountInPaisa <= 0) {
+      throw ArgumentError('Payment amount must be greater than zero.');
+    }
+
+    return transaction(() async {
+      final order = await getOrderById(orderId);
+
+      if (order == null) {
+        throw StateError('Order does not exist.');
+      }
+
+      final paidSoFar = await getTotalPaidInPaisa(orderId);
+      final outstanding = order.totalInPaisa - paidSoFar;
+
+      if (outstanding <= 0) {
+        throw StateError('This order has already been fully paid.');
+      }
+
+      if (amountInPaisa > outstanding) {
+        throw ArgumentError('Payment cannot exceed the outstanding balance.');
+      }
+
+      return into(payments).insert(
+        PaymentsCompanion.insert(
+          orderId: orderId,
+          amountInPaisa: amountInPaisa,
+          paidAt: Value(paidAt ?? DateTime.now()),
+          note: Value(note),
+        ),
+      );
+    });
+  }
+
+  // Retrieve all payments for one order, oldest first.
+  Future<List<Payment>> getPaymentsForOrder(int orderId) {
+    return (select(payments)
+          ..where((table) => table.orderId.equals(orderId))
+          ..orderBy([(table) => OrderingTerm.asc(table.paidAt)]))
+        .get();
+  }
+
+  // Calculate total paid against one order.
+  Future<int> getTotalPaidInPaisa(int orderId) async {
+    final total = payments.amountInPaisa.sum();
+
+    final query = selectOnly(payments)
+      ..addColumns([total])
+      ..where(payments.orderId.equals(orderId));
+
+    final result = await query.getSingle();
+
+    return result.read(total) ?? 0;
+  }
+
+  // Calculate outstanding balance for one order.
+  Future<int> getOutstandingBalanceInPaisa(int orderId) async {
+    final order = await getOrderById(orderId);
+
+    if (order == null) {
+      throw StateError('Order does not exist.');
+    }
+
+    final paid = await getTotalPaidInPaisa(orderId);
+    final outstanding = order.totalInPaisa - paid;
+
+    return outstanding < 0 ? 0 : outstanding;
+  }
+
+  // Payment status: Unpaid, Partially Paid, or Paid.
+  Future<String> getPaymentStatus(int orderId) async {
+    final order = await getOrderById(orderId);
+
+    if (order == null) {
+      throw StateError('Order does not exist.');
+    }
+
+    final paid = await getTotalPaidInPaisa(orderId);
+
+    if (paid <= 0) {
+      return 'Unpaid';
+    }
+
+    if (paid < order.totalInPaisa) {
+      return 'Partially Paid';
+    }
+
+    return 'Paid';
+  }
+
+  // Calculate a customer's total outstanding balance.
+  Future<int> getCustomerOutstandingBalanceInPaisa(int customerId) async {
+    final customerOrders = await (select(
+      orders,
+    )..where((table) => table.customerId.equals(customerId))).get();
+
+    var totalOutstanding = 0;
+
+    for (final order in customerOrders) {
+      final outstanding = await getOutstandingBalanceInPaisa(order.id);
+      totalOutstanding += outstanding;
+    }
+
+    return totalOutstanding;
+  }
+
+  // ------------------------------------
   // DATABASE MIGRATION
   // ------------------------------------
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -415,6 +629,14 @@ class AppDatabase extends _$AppDatabase {
       if (from < 3) {
         await m.createTable(orders);
         await m.createTable(orderItems);
+      }
+
+      if (from < 4) {
+        await m.addColumn(orders, orders.processingStatus);
+        await m.addColumn(orders, orders.deliveredFlourWeightGrams);
+        await m.addColumn(orders, orders.deliveredAt);
+
+        await m.createTable(payments);
       }
     },
   );
