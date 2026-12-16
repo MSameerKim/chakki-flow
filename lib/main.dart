@@ -8,6 +8,7 @@ import 'features/products/screens/product_screen.dart';
 import 'features/customers/screens/customers_screen.dart';
 import 'features/orders/screens/billing_screen.dart';
 import 'features/orders/screens/order_details_screen.dart';
+import 'features/reports/screens/reports_screen.dart';
 
 // ============================================================
 // DATABASE PROVIDERS
@@ -862,25 +863,6 @@ String _formatDate(DateTime date) {
   final year = date.year.toString();
 
   return '$day/$month/$year';
-}
-
-// ============================================================
-// REPORTS SCREEN
-// ============================================================
-
-class ReportsScreen extends StatelessWidget {
-  const ReportsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const _PlaceholderScreen(
-      title: 'Reports',
-      urduTitle: 'رپورٹس',
-      icon: Icons.bar_chart,
-      description: 'Monthly business reports will appear here.',
-      urduDescription: 'ماہانہ کاروباری رپورٹس یہاں ہوں گی۔',
-    );
-  }
 }
 
 // ============================================================
