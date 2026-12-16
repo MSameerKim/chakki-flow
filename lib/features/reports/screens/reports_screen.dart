@@ -5,6 +5,12 @@ import '../../../core/database/database_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../services/report_export_service.dart';
 
+// LOCALIZATION
+
+String _localized(BuildContext context, String english, String urdu) {
+  return Localizations.localeOf(context).languageCode == 'ur' ? urdu : english;
+}
+
 // REPORT DATA
 
 class ReportsData {
@@ -136,6 +142,12 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
   bool _isExporting = false;
 
+  bool get isUrdu => Localizations.localeOf(context).languageCode == 'ur';
+
+  String _t(String english, String urdu) {
+    return isUrdu ? urdu : english;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -168,7 +180,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       firstDate: DateTime(2020),
       lastDate: DateTime(now.year, now.month, now.day),
       initialDateRange: selectedRange,
-      helpText: 'Select report period / رپورٹ کی مدت',
+      helpText: _t('Select report period', 'رپورٹ کی مدت منتخب کریں'),
     );
 
     if (result != null && mounted) {
@@ -204,8 +216,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         'readyOrders': data.readyOrders,
       };
 
+      final exportIsUrdu = Localizations.localeOf(context).languageCode == 'ur';
+
       if (format == 'PDF') {
         await ReportExportService.exportPdf(
+          isUrdu: exportIsUrdu,
           startDate: parameters['startDate'] as DateTime,
           endDate: parameters['endDate'] as DateTime,
           totalOrders: parameters['totalOrders'] as int,
@@ -220,6 +235,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         );
       } else if (format == 'Excel') {
         await ReportExportService.exportExcel(
+          isUrdu: exportIsUrdu,
           startDate: parameters['startDate'] as DateTime,
           endDate: parameters['endDate'] as DateTime,
           totalOrders: parameters['totalOrders'] as int,
@@ -234,6 +250,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         );
       } else if (format == 'CSV') {
         await ReportExportService.exportCsv(
+          isUrdu: exportIsUrdu,
           startDate: parameters['startDate'] as DateTime,
           endDate: parameters['endDate'] as DateTime,
           totalOrders: parameters['totalOrders'] as int,
@@ -251,14 +268,26 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$format report export process completed.')),
+        SnackBar(
+          content: Text(
+            _t(
+              '$format report export process completed.',
+              'رپورٹ $format فارمیٹ میں ایکسپورٹ ہو گئی۔',
+            ),
+          ),
+        ),
       );
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Could not export $format report: $error'),
+          content: Text(
+            _t(
+              'Could not export $format report. Please try again.',
+              '$format رپورٹ ایکسپورٹ نہیں ہو سکی۔ براہِ کرم دوبارہ کوشش کریں۔',
+            ),
+          ),
           backgroundColor: Colors.red,
         ),
       );
@@ -277,17 +306,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Reports'),
-            Text('رپورٹس', style: TextStyle(fontSize: 12)),
-          ],
-        ),
+        title: Text(_t('Reports', 'رپورٹس')),
         actions: [
           IconButton(
             onPressed: _refreshReport,
-            tooltip: 'Refresh report',
+            tooltip: _t('Refresh report', 'رپورٹ تازہ کریں'),
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -307,7 +330,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 padding: EdgeInsets.all(48),
                 child: Center(child: CircularProgressIndicator()),
               ),
-              error: (error, stack) => _buildError(error),
+              error: (_, _) => _buildError(),
               data: (data) => _buildReport(data),
             ),
           ],
@@ -323,9 +346,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Report Period / رپورٹ کی مدت',
-              style: TextStyle(fontWeight: FontWeight.bold),
+            Text(
+              _t('Report Period', 'رپورٹ کی مدت'),
+              style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
             Row(
@@ -341,7 +364,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 ),
                 OutlinedButton(
                   onPressed: _selectDateRange,
-                  child: const Text('Change'),
+                  child: Text(_t('Change', 'تبدیل کریں')),
                 ),
               ],
             ),
@@ -355,58 +378,52 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Financial Summary / مالی خلاصہ',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-        ),
+        _sectionHeading('Financial Summary', 'مالی خلاصہ'),
         const SizedBox(height: 12),
         _ReportMetricCard(
           title: 'Processing Charges',
-          subtitle: 'پروسیسنگ چارجز',
-          value: _formatMoney(data.processingChargesInPaisa),
+          urduTitle: 'پسائی کے چارجز',
+          value: _formatMoney(data.processingChargesInPaisa, isUrdu),
           icon: Icons.receipt_long,
         ),
         _ReportMetricCard(
           title: 'Payments Received',
-          subtitle: 'وصول شدہ ادائیگیاں',
-          value: _formatMoney(data.paymentsReceivedInPaisa),
+          urduTitle: 'وصول شدہ ادائیگیاں',
+          value: _formatMoney(data.paymentsReceivedInPaisa, isUrdu),
           icon: Icons.payments,
         ),
         _ReportMetricCard(
           title: 'Current Outstanding',
-          subtitle: 'بقایا رقم',
-          value: _formatMoney(data.currentOutstandingInPaisa),
+          urduTitle: 'موجودہ بقایا رقم',
+          value: _formatMoney(data.currentOutstandingInPaisa, isUrdu),
           icon: Icons.account_balance_wallet,
         ),
         const SizedBox(height: 20),
-        const Text(
-          'Business Activity / کاروباری سرگرمیاں',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-        ),
+
+        _sectionHeading('Business Activity', 'کاروباری سرگرمیاں'),
         const SizedBox(height: 12),
         _ReportMetricCard(
           title: 'Total Orders',
-          subtitle: 'کل آرڈرز',
+          urduTitle: 'کل آرڈرز',
           value: data.totalOrders.toString(),
           icon: Icons.shopping_bag,
         ),
         _ReportMetricCard(
           title: 'Grain Received',
-          subtitle: 'وصول شدہ اناج',
-          value: '${(data.totalGrainWeightGrams / 1000).toStringAsFixed(2)} kg',
+          urduTitle: 'وصول شدہ اناج',
+          value:
+              '${(data.totalGrainWeightGrams / 1000).toStringAsFixed(2)} ${_t('kg', 'کلوگرام')}',
           icon: Icons.scale,
         ),
         _ReportMetricCard(
           title: 'Delivered Orders',
-          subtitle: 'ڈیلیور کیے گئے آرڈرز',
+          urduTitle: 'حوالے کیے گئے آرڈرز',
           value: data.deliveredOrders.toString(),
           icon: Icons.check_circle_outline,
         ),
         const SizedBox(height: 20),
-        const Text(
-          'Order Status / آرڈر کی صورتحال',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-        ),
+
+        _sectionHeading('Order Status', 'آرڈر کی صورتحال'),
         const SizedBox(height: 12),
         Card(
           child: Padding(
@@ -414,19 +431,19 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             child: Column(
               children: [
                 _StatusRow(
-                  label: 'Received / موصول شدہ',
+                  label: _t('Received', 'موصول شدہ'),
                   count: data.receivedOrders,
                 ),
                 const Divider(),
                 _StatusRow(
-                  label: 'Processing / زیرِ تیاری',
+                  label: _t('Processing', 'زیرِ تیاری'),
                   count: data.processingOrders,
                 ),
                 const Divider(),
-                _StatusRow(label: 'Ready / تیار', count: data.readyOrders),
+                _StatusRow(label: _t('Ready', 'تیار'), count: data.readyOrders),
                 const Divider(),
                 _StatusRow(
-                  label: 'Delivered / ڈیلیور',
+                  label: _t('Delivered', 'حوالے کر دیا گیا'),
                   count: data.deliveredOrders,
                 ),
               ],
@@ -434,10 +451,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           ),
         ),
         const SizedBox(height: 20),
-        const Text(
-          'Export Report / رپورٹ ڈاؤن لوڈ کریں',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-        ),
+
+        _sectionHeading('Export Report', 'رپورٹ ایکسپورٹ کریں'),
         const SizedBox(height: 8),
         Card(
           child: Padding(
@@ -445,9 +460,12 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Choose a format to export this report.',
-                  style: TextStyle(color: Colors.grey),
+                Text(
+                  _t(
+                    'Choose a format to export this report.',
+                    'رپورٹ ایکسپورٹ کرنے کے لیے فارمیٹ منتخب کریں۔',
+                  ),
+                  style: const TextStyle(color: Colors.grey),
                 ),
                 const SizedBox(height: 14),
                 SizedBox(
@@ -457,7 +475,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                         ? null
                         : () => _exportReport(data, 'PDF'),
                     icon: const Icon(Icons.picture_as_pdf),
-                    label: Text(_isExporting ? 'Preparing...' : 'Export PDF'),
+                    label: Text(
+                      _isExporting
+                          ? _t('Preparing...', 'تیاری ہو رہی ہے...')
+                          : _t('Export PDF', 'PDF ایکسپورٹ کریں'),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -468,7 +490,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                         ? null
                         : () => _exportReport(data, 'Excel'),
                     icon: const Icon(Icons.table_chart),
-                    label: const Text('Export Excel'),
+                    label: Text(_t('Export Excel', 'Excel ایکسپورٹ کریں')),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -479,7 +501,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                         ? null
                         : () => _exportReport(data, 'CSV'),
                     icon: const Icon(Icons.description),
-                    label: const Text('Export CSV'),
+                    label: Text(_t('Export CSV', 'CSV ایکسپورٹ کریں')),
                   ),
                 ),
                 if (_isExporting) ...[
@@ -491,16 +513,25 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        const Text(
-          'Note: Outstanding is the current balance across all orders, '
-          'not just the selected period.',
-          style: TextStyle(fontSize: 12, color: Colors.grey),
+        Text(
+          _t(
+            'Note: Outstanding is the current balance across all orders, not just the selected period.',
+            'نوٹ: بقایا رقم تمام آرڈرز کا موجودہ بیلنس ہے، صرف منتخب مدت کے آرڈرز کا نہیں۔',
+          ),
+          style: const TextStyle(fontSize: 12, color: Colors.grey),
         ),
       ],
     );
   }
 
-  Widget _buildError(Object error) {
+  Widget _sectionHeading(String english, String urdu) {
+    return Text(
+      _t(english, urdu),
+      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+    );
+  }
+
+  Widget _buildError() {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -508,18 +539,17 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           children: [
             const Icon(Icons.error_outline, size: 40, color: Colors.red),
             const SizedBox(height: 12),
-            const Text('Could not load reports.'),
-            const SizedBox(height: 8),
             Text(
-              error.toString(),
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12, color: Colors.grey),
+              _t(
+                'Could not load reports. Please try again.',
+                'رپورٹس لوڈ نہیں ہو سکیں۔ براہِ کرم دوبارہ کوشش کریں۔',
+              ),
             ),
             const SizedBox(height: 12),
             ElevatedButton.icon(
               onPressed: _refreshReport,
               icon: const Icon(Icons.refresh),
-              label: const Text('Try Again'),
+              label: Text(_t('Try Again', 'دوبارہ کوشش کریں')),
             ),
           ],
         ),
@@ -532,19 +562,21 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
 class _ReportMetricCard extends StatelessWidget {
   final String title;
-  final String subtitle;
+  final String urduTitle;
   final String value;
   final IconData icon;
 
   const _ReportMetricCard({
     required this.title,
-    required this.subtitle,
+    required this.urduTitle,
     required this.value,
     required this.icon,
   });
 
   @override
   Widget build(BuildContext context) {
+    final localizedTitle = _localized(context, title, urduTitle);
+
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: Padding(
@@ -561,18 +593,9 @@ class _ReportMetricCard extends StatelessWidget {
             ),
             const SizedBox(width: 14),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(fontSize: 12, color: Colors.grey),
-                  ),
-                ],
+              child: Text(
+                localizedTitle,
+                style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             ),
             const SizedBox(width: 8),
@@ -621,8 +644,9 @@ class _StatusRow extends StatelessWidget {
 
 // FORMATTING
 
-String _formatMoney(int paisa) {
-  return 'Rs. ${(paisa / 100).toStringAsFixed(2)}';
+String _formatMoney(int paisa, bool isUrdu) {
+  final amount = (paisa / 100).toStringAsFixed(2);
+  return isUrdu ? 'روپے $amount' : 'Rs. $amount';
 }
 
 String _formatDate(DateTime date) {

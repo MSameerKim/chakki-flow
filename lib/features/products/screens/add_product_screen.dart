@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_provider.dart';
+import '../../../core/localization/app_language.dart';
 
 class AddProductScreen extends ConsumerStatefulWidget {
   const AddProductScreen({super.key});
@@ -19,6 +20,12 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   final _quantityController = TextEditingController();
 
   bool _isSaving = false;
+
+  bool get _isUrdu => ref.read(appLanguageProvider).value == AppLanguage.urdu;
+
+  String _text(String english, String urdu) {
+    return _isUrdu ? urdu : english;
+  }
 
   @override
   void dispose() {
@@ -82,23 +89,24 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     try {
       final database = ref.read(appDatabaseProvider);
 
-      // Check whether this product name already exists.
       final nameExists = await database.productNameExists(name);
 
       if (!mounted) return;
 
       if (nameExists) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'This product already exists! / یہ پروڈکٹ پہلے سے موجود ہے!',
+              _text(
+                'This product already exists!',
+                'یہ پروڈکٹ پہلے سے موجود ہے!',
+              ),
             ),
           ),
         );
         return;
       }
 
-      // Save the product if its name is unique.
       await database.addProduct(
         ProductsCompanion.insert(
           name: name,
@@ -110,20 +118,30 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Product saved successfully! / پروڈکٹ کامیابی سے محفوظ ہو گئی!',
+            _text(
+              'Product saved successfully!',
+              'پروڈکٹ کامیابی سے محفوظ ہو گئی!',
+            ),
           ),
         ),
       );
 
       Navigator.pop(context, true);
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Unable to save product: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _text(
+              'Unable to save product. Please try again.',
+              'پروڈکٹ محفوظ نہیں ہو سکی۔ براہِ کرم دوبارہ کوشش کریں۔',
+            ),
+          ),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -135,65 +153,78 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final languageState = ref.watch(appLanguageProvider);
+    final isUrdu = languageState.value == AppLanguage.urdu;
+
+    String text(String english, String urdu) {
+      return isUrdu ? urdu : english;
+    }
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Add Product / پروڈکٹ شامل کریں')),
+      appBar: AppBar(title: Text(text('Add Product', 'پروڈکٹ شامل کریں'))),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Form(
           key: _formKey,
           child: ListView(
             children: [
-              const Text(
-                'Enter product details / مصنوعات کی تفصیلات درج کریں',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              Text(
+                text('Enter product details', 'پروڈکٹ کی تفصیلات درج کریں'),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: 20),
-
               TextFormField(
                 controller: _nameController,
-                decoration: const InputDecoration(
-                  labelText: 'Product Name / پروڈکٹ کا نام',
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: text('Product Name', 'پروڈکٹ کا نام'),
+                  border: const OutlineInputBorder(),
                 ),
                 validator: (value) {
                   if (value == null || value.trim().isEmpty) {
-                    return 'Enter product name / پروڈکٹ کا نام درج کریں';
+                    return text('Enter product name', 'پروڈکٹ کا نام درج کریں');
                   }
                   return null;
                 },
               ),
               const SizedBox(height: 16),
-
               TextFormField(
                 controller: _priceController,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: const InputDecoration(
-                  labelText: 'Price in Rs. / قیمت',
-                  hintText: 'Example: 1400 or 1400.50',
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: text('Price in Rs.', 'قیمت (روپے)'),
+                  hintText: text(
+                    'Example: 1400 or 1400.50',
+                    'مثال: 1400 یا 1400.50',
+                  ),
+                  border: const OutlineInputBorder(),
                 ),
                 validator: (value) {
                   final price = _parsePriceInPaisa(value ?? '');
 
                   if (price == null || price <= 0) {
-                    return 'Enter a valid price / درست قیمت درج کریں';
+                    return text('Enter a valid price', 'درست قیمت درج کریں');
                   }
                   return null;
                 },
               ),
               const SizedBox(height: 16),
-
               TextFormField(
                 controller: _quantityController,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: const InputDecoration(
-                  labelText: 'Pricing Quantity (kg) / قیمت کی مقدار',
-                  hintText: 'Example: 10',
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: text(
+                    'Pricing Quantity (kg)',
+                    'قیمت کے لیے مقدار (کلوگرام)',
+                  ),
+                  hintText: text('Example: 10', 'مثال: 10'),
+                  border: const OutlineInputBorder(),
                 ),
                 validator: (value) {
                   final quantity = double.tryParse(value?.trim() ?? '');
@@ -202,20 +233,22 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                       !quantity.isFinite ||
                       quantity <= 0 ||
                       (quantity * 1000).round() <= 0) {
-                    return 'Enter a valid quantity / درست مقدار درج کریں';
+                    return text(
+                      'Enter a valid quantity',
+                      'درست مقدار درج کریں',
+                    );
                   }
                   return null;
                 },
               ),
               const SizedBox(height: 24),
-
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
                   onPressed: _isSaving ? null : _saveProduct,
                   child: _isSaving
                       ? const CircularProgressIndicator()
-                      : const Text('Save Product / پروڈکٹ محفوظ کریں'),
+                      : Text(text('Save Product', 'پروڈکٹ محفوظ کریں')),
                 ),
               ),
             ],

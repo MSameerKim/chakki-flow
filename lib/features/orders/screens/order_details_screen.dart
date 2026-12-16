@@ -6,6 +6,21 @@ import '../../../core/database/database_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import 'edit_order_screen.dart';
 
+String _localized(BuildContext context, String english, String urdu) {
+  final isUrdu = Localizations.localeOf(context).languageCode == 'ur';
+  return isUrdu ? urdu : english;
+}
+
+String _money(BuildContext context, int paisa) {
+  final amount = (paisa / 100).toStringAsFixed(2);
+  return _localized(context, 'Rs. $amount', 'روپے $amount');
+}
+
+String _weight(BuildContext context, int grams) {
+  final amount = (grams / 1000).toStringAsFixed(2);
+  return _localized(context, '$amount kg', '$amount کلوگرام');
+}
+
 // ORDER DETAILS PROVIDERS
 
 final orderDetailsProvider = FutureProvider.autoDispose.family<Order?, int>((
@@ -68,6 +83,8 @@ class OrderDetailsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(appDatabaseProvider);
+
     final orderAsync = ref.watch(orderDetailsProvider(orderId));
     final itemsAsync = ref.watch(orderItemsDetailsProvider(orderId));
     final paymentsAsync = ref.watch(orderPaymentsProvider(orderId));
@@ -75,28 +92,26 @@ class OrderDetailsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Order Details',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-            Text('آرڈر کی تفصیلات', style: TextStyle(fontSize: 12)),
-          ],
+        title: Text(
+          _localized(context, 'Order Details', 'آرڈر کی تفصیلات'),
+          style: const TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
       body: orderAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, stackTrace) => _ErrorView(
-          message: 'Unable to load order / آرڈر لوڈ نہیں ہو سکا',
+          message: _localized(
+            context,
+            'Unable to load order. Please try again.',
+            'آرڈر لوڈ نہیں ہو سکا۔ براہ کرم دوبارہ کوشش کریں۔',
+          ),
           onRetry: () => ref.invalidate(orderDetailsProvider(orderId)),
         ),
         data: (order) {
           if (order == null) {
-            return const Center(
+            return Center(
               child: Text(
-                'Order not found / آرڈر نہیں ملا',
+                _localized(context, 'Order not found', 'آرڈر نہیں ملا'),
                 textAlign: TextAlign.center,
               ),
             );
@@ -105,15 +120,22 @@ class OrderDetailsScreen extends ConsumerWidget {
           return itemsAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, stackTrace) => _ErrorView(
-              message: 'Unable to load grain items / اجناس لوڈ نہیں ہو سکیں',
+              message: _localized(
+                context,
+                'Unable to load grain items. Please try again.',
+                'اجناس لوڈ نہیں ہو سکیں۔ براہ کرم دوبارہ کوشش کریں۔',
+              ),
               onRetry: () => ref.invalidate(orderItemsDetailsProvider(orderId)),
             ),
             data: (items) {
               return paymentsAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (error, stackTrace) => _ErrorView(
-                  message:
-                      'Unable to load payments / ادائیگیاں لوڈ نہیں ہو سکیں',
+                  message: _localized(
+                    context,
+                    'Unable to load payments. Please try again.',
+                    'ادائیگیاں لوڈ نہیں ہو سکیں۔ براہ کرم دوبارہ کوشش کریں۔',
+                  ),
                   onRetry: () => ref.invalidate(orderPaymentsProvider(orderId)),
                 ),
                 data: (payments) {
@@ -121,7 +143,11 @@ class OrderDetailsScreen extends ConsumerWidget {
                     loading: () =>
                         const Center(child: CircularProgressIndicator()),
                     error: (error, stackTrace) => _ErrorView(
-                      message: 'Unable to calculate payment summary / ادائیگی کا حساب نہیں ہو سکا',
+                      message: _localized(
+                        context,
+                        'Unable to calculate payment summary. Please try again.',
+                        'ادائیگی کا حساب نہیں ہو سکا۔ براہ کرم دوبارہ کوشش کریں۔',
+                      ),
                       onRetry: () {
                         ref.invalidate(orderPaymentSummaryProvider(orderId));
                       },
@@ -152,19 +178,36 @@ class OrderDetailsScreen extends ConsumerWidget {
                           final confirmed = await showDialog<bool>(
                             context: context,
                             builder: (dialogContext) => AlertDialog(
-                              title: const Text('Delete Order / آرڈر حذف کریں'),
+                              title: Text(
+                                _localized(
+                                  dialogContext,
+                                  'Delete Order',
+                                  'آرڈر حذف کریں',
+                                ),
+                              ),
                               content: Text(
-                                'Are you sure you want to delete '
-                                '${order.invoiceNumber}?\n\n'
-                                'This action cannot be undone.\n'
-                                'کیا آپ واقعی یہ آرڈر حذف کرنا چاہتے ہیں؟',
+                                _localized(
+                                  dialogContext,
+                                  'Are you sure you want to delete '
+                                      '${order.invoiceNumber}?\n\n'
+                                      'This action cannot be undone.',
+                                  'کیا آپ واقعی آرڈر '
+                                      '${order.invoiceNumber} حذف کرنا چاہتے ہیں؟\n\n'
+                                      'یہ عمل واپس نہیں کیا جا سکتا۔',
+                                ),
                               ),
                               actions: [
                                 TextButton(
                                   onPressed: () {
                                     Navigator.pop(dialogContext, false);
                                   },
-                                  child: const Text('Cancel / منسوخ'),
+                                  child: Text(
+                                    _localized(
+                                      dialogContext,
+                                      'Cancel',
+                                      'منسوخ کریں',
+                                    ),
+                                  ),
                                 ),
                                 FilledButton(
                                   style: FilledButton.styleFrom(
@@ -173,7 +216,13 @@ class OrderDetailsScreen extends ConsumerWidget {
                                   onPressed: () {
                                     Navigator.pop(dialogContext, true);
                                   },
-                                  child: const Text('Delete / حذف کریں'),
+                                  child: Text(
+                                    _localized(
+                                      dialogContext,
+                                      'Delete',
+                                      'حذف کریں',
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
@@ -188,9 +237,13 @@ class OrderDetailsScreen extends ConsumerWidget {
                             if (!context.mounted) return;
 
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
+                              SnackBar(
                                 content: Text(
-                                  'Order deleted / آرڈر حذف کر دیا گیا',
+                                  _localized(
+                                    context,
+                                    'Order deleted successfully.',
+                                    'آرڈر کامیابی سے حذف ہو گیا۔',
+                                  ),
                                 ),
                               ),
                             );
@@ -202,9 +255,11 @@ class OrderDetailsScreen extends ConsumerWidget {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  'Unable to delete order. '
-                                  'Orders with payment records cannot be deleted.\n'
-                                  '$error',
+                                  _localized(
+                                    context,
+                                    'Unable to delete order. Orders with payment records cannot be deleted.',
+                                    'آرڈر حذف نہیں ہو سکا۔ ادائیگی کا ریکارڈ رکھنے والے آرڈر حذف نہیں کیے جا سکتے۔',
+                                  ),
                                 ),
                                 duration: const Duration(seconds: 5),
                               ),
@@ -258,8 +313,6 @@ class _OrderDetailsContent extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // INVOICE HEADER
-
           Card(
             child: Padding(
               padding: const EdgeInsets.all(18),
@@ -288,13 +341,10 @@ class _OrderDetailsContent extends ConsumerWidget {
                   const SizedBox(height: 14),
                   _StatusChip(status: order.processingStatus),
                   const SizedBox(height: 14),
-
-                  // PROCESSING CONTROLS
                   _ProcessingControls(order: order),
-
                   const Divider(height: 24),
                   _InfoRow(
-                    label: 'Order Date / تاریخ',
+                    label: _localized(context, 'Order Date', 'آرڈر کی تاریخ'),
                     value: _formatDateTime(order.createdAt),
                     icon: Icons.calendar_today_outlined,
                   ),
@@ -302,10 +352,7 @@ class _OrderDetailsContent extends ConsumerWidget {
               ),
             ),
           ),
-
           const SizedBox(height: 16),
-
-          // EDIT AND DELETE ACTIONS
           Row(
             children: [
               if (!isDelivered)
@@ -313,7 +360,7 @@ class _OrderDetailsContent extends ConsumerWidget {
                   child: OutlinedButton.icon(
                     onPressed: onEdit,
                     icon: const Icon(Icons.edit_outlined),
-                    label: const Text('Edit / ترمیم'),
+                    label: Text(_localized(context, 'Edit', 'ترمیم کریں')),
                   ),
                 ),
               if (!isDelivered) const SizedBox(width: 10),
@@ -321,46 +368,46 @@ class _OrderDetailsContent extends ConsumerWidget {
                 child: OutlinedButton.icon(
                   onPressed: onDelete,
                   icon: const Icon(Icons.delete_outline),
-                  label: const Text('Delete / حذف'),
+                  label: Text(_localized(context, 'Delete', 'حذف کریں')),
                   style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
                 ),
               ),
             ],
           ),
-
           if (isDelivered) ...[
             const SizedBox(height: 8),
-            const Text(
-              'Delivered orders cannot be edited. '
-              'حوالہ شدہ آرڈر میں ترمیم نہیں ہو سکتی۔',
-              style: TextStyle(color: Colors.grey, fontSize: 12),
+            Text(
+              _localized(
+                context,
+                'Delivered orders cannot be edited.',
+                'حوالہ شدہ آرڈر میں ترمیم نہیں کی جا سکتی۔',
+              ),
+              style: const TextStyle(color: Colors.grey, fontSize: 12),
             ),
           ],
-
           const SizedBox(height: 20),
-
-          // CUSTOMER INFORMATION
-          const _SectionHeading(
+          _SectionHeading(
             title: 'Customer Information',
             urduTitle: 'گاہک کی معلومات',
           ),
           const SizedBox(height: 10),
-
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
                   _InfoRow(
-                    label: 'Customer / گاہک',
-                    value: order.customerName ?? 'Walk-in Customer / عام گاہک',
+                    label: _localized(context, 'Customer', 'گاہک'),
+                    value:
+                        order.customerName ??
+                        _localized(context, 'Walk-in Customer', 'عام گاہک'),
                     icon: Icons.person_outline,
                   ),
                   if (order.customerPhone != null &&
                       order.customerPhone!.isNotEmpty) ...[
                     const Divider(height: 22),
                     _InfoRow(
-                      label: 'Phone / فون',
+                      label: _localized(context, 'Phone', 'فون نمبر'),
                       value: order.customerPhone!,
                       icon: Icons.phone_outlined,
                     ),
@@ -369,59 +416,64 @@ class _OrderDetailsContent extends ConsumerWidget {
               ),
             ),
           ),
-
           const SizedBox(height: 20),
-
-          // GRAIN INTAKE
           _SectionHeading(
             title: 'Grain Intake (${items.length})',
-            urduTitle: 'موصول شدہ اناج',
+            urduTitle: 'موصول شدہ اناج (${items.length})',
           ),
           const SizedBox(height: 10),
-
           if (items.isEmpty)
-            const Card(
+            Card(
               child: Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('No grain items found / کوئی اناج موجود نہیں'),
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  _localized(
+                    context,
+                    'No grain items found.',
+                    'کوئی اناج موجود نہیں۔',
+                  ),
+                ),
               ),
             )
           else
             ...items.asMap().entries.map((entry) {
               return _GrainItemCard(index: entry.key + 1, item: entry.value);
             }),
-
           const SizedBox(height: 10),
-
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: _InfoRow(
-                label: 'Total Grain Received / کل موصول شدہ وزن',
-                value: _formatWeight(totalGrainWeight),
+                label: _localized(
+                  context,
+                  'Total Grain Received',
+                  'کل موصول شدہ اناج',
+                ),
+                value: _weight(context, totalGrainWeight),
                 icon: Icons.scale_outlined,
                 isHighlighted: true,
               ),
             ),
           ),
-
           const SizedBox(height: 20),
-
-          // CHARGES SUMMARY
-          const _SectionHeading(
+          _SectionHeading(
             title: 'Charges Summary',
             urduTitle: 'چارجز کا خلاصہ',
           ),
           const SizedBox(height: 10),
-
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
                   _InfoRow(
-                    label: 'Grain Processing Charges / پسائی',
-                    value: _formatMoney(
+                    label: _localized(
+                      context,
+                      'Grain Processing Charges',
+                      'پسائی کے چارجز',
+                    ),
+                    value: _money(
+                      context,
                       items.fold<int>(
                         0,
                         (total, item) => total + item.lineTotalInPaisa,
@@ -431,14 +483,18 @@ class _OrderDetailsContent extends ConsumerWidget {
                   ),
                   const Divider(height: 22),
                   _InfoRow(
-                    label: 'Additional Charges / اضافی چارجز',
-                    value: _formatMoney(order.additionalChargesInPaisa),
+                    label: _localized(
+                      context,
+                      'Additional Charges',
+                      'اضافی چارجز',
+                    ),
+                    value: _money(context, order.additionalChargesInPaisa),
                     icon: Icons.add_circle_outline,
                   ),
                   const Divider(height: 22),
                   _InfoRow(
-                    label: 'Total Charges / کل چارجز',
-                    value: _formatMoney(order.totalInPaisa),
+                    label: _localized(context, 'Total Charges', 'کل چارجز'),
+                    value: _money(context, order.totalInPaisa),
                     icon: Icons.account_balance_wallet_outlined,
                     isHighlighted: true,
                   ),
@@ -446,16 +502,12 @@ class _OrderDetailsContent extends ConsumerWidget {
               ),
             ),
           ),
-
           const SizedBox(height: 20),
-
-          // PAYMENT SUMMARY
-          const _SectionHeading(
+          _SectionHeading(
             title: 'Payment Summary',
             urduTitle: 'ادائیگی کا خلاصہ',
           ),
           const SizedBox(height: 10),
-
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -463,10 +515,14 @@ class _OrderDetailsContent extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Payment Status / ادائیگی کی صورتحال',
-                          style: TextStyle(fontWeight: FontWeight.w600),
+                          _localized(
+                            context,
+                            'Payment Status',
+                            'ادائیگی کی صورتحال',
+                          ),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                       ),
                       _PaymentStatusChip(status: paymentSummary.paymentStatus),
@@ -474,20 +530,24 @@ class _OrderDetailsContent extends ConsumerWidget {
                   ),
                   const Divider(height: 24),
                   _InfoRow(
-                    label: 'Total Charges / کل رقم',
-                    value: _formatMoney(order.totalInPaisa),
+                    label: _localized(context, 'Total Charges', 'کل رقم'),
+                    value: _money(context, order.totalInPaisa),
                     icon: Icons.receipt_outlined,
                   ),
                   const Divider(height: 22),
                   _InfoRow(
-                    label: 'Total Paid / کل ادا شدہ',
-                    value: _formatMoney(paymentSummary.totalPaidInPaisa),
+                    label: _localized(context, 'Total Paid', 'کل ادا شدہ رقم'),
+                    value: _money(context, paymentSummary.totalPaidInPaisa),
                     icon: Icons.check_circle_outline,
                   ),
                   const Divider(height: 22),
                   _InfoRow(
-                    label: 'Outstanding Balance / بقایا رقم',
-                    value: _formatMoney(paymentSummary.outstandingInPaisa),
+                    label: _localized(
+                      context,
+                      'Outstanding Balance',
+                      'بقایا رقم',
+                    ),
+                    value: _money(context, paymentSummary.outstandingInPaisa),
                     icon: Icons.account_balance_wallet_outlined,
                     isHighlighted: true,
                   ),
@@ -500,23 +560,33 @@ class _OrderDetailsContent extends ConsumerWidget {
                           _showAddPaymentDialog(context, ref, order);
                         },
                         icon: const Icon(Icons.add_card),
-                        label: const Text('Add Payment / ادائیگی درج کریں'),
+                        label: Text(
+                          _localized(
+                            context,
+                            'Add Payment',
+                            'ادائیگی درج کریں',
+                          ),
+                        ),
                       ),
                     ),
                   ] else ...[
                     const SizedBox(height: 12),
-                    const Row(
+                    Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
+                        const Icon(
                           Icons.verified,
                           color: AppTheme.primaryGreen,
                           size: 18,
                         ),
-                        SizedBox(width: 6),
+                        const SizedBox(width: 6),
                         Text(
-                          'Fully Paid / مکمل ادائیگی ہو چکی ہے',
-                          style: TextStyle(
+                          _localized(
+                            context,
+                            'Fully Paid',
+                            'مکمل ادائیگی ہو چکی ہے',
+                          ),
+                          style: const TextStyle(
                             color: AppTheme.primaryGreen,
                             fontWeight: FontWeight.w600,
                           ),
@@ -528,28 +598,27 @@ class _OrderDetailsContent extends ConsumerWidget {
               ),
             ),
           ),
-
           const SizedBox(height: 20),
-
-          // PAYMENT HISTORY
           _SectionHeading(
             title: 'Payment History (${payments.length})',
-            urduTitle: 'ادائیگیوں کی تفصیل',
+            urduTitle: 'ادائیگیوں کی تفصیل (${payments.length})',
           ),
           const SizedBox(height: 10),
-
           if (payments.isEmpty)
-            const Card(
+            Card(
               child: Padding(
-                padding: EdgeInsets.all(16),
+                padding: const EdgeInsets.all(16),
                 child: Row(
                   children: [
-                    Icon(Icons.history, color: Colors.grey),
-                    SizedBox(width: 10),
+                    const Icon(Icons.history, color: Colors.grey),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'No payments recorded yet.\n'
-                        'ابھی تک کوئی ادائیگی درج نہیں ہوئی۔',
+                        _localized(
+                          context,
+                          'No payments recorded yet.',
+                          'ابھی تک کوئی ادائیگی درج نہیں ہوئی۔',
+                        ),
                       ),
                     ),
                   ],
@@ -563,11 +632,9 @@ class _OrderDetailsContent extends ConsumerWidget {
                 index: entry.key + 1,
               );
             }),
-
-          // DELIVERY INFORMATION
           if (order.deliveredAt != null) ...[
             const SizedBox(height: 20),
-            const _SectionHeading(
+            _SectionHeading(
               title: 'Delivery Information',
               urduTitle: 'حوالگی کی معلومات',
             ),
@@ -578,15 +645,27 @@ class _OrderDetailsContent extends ConsumerWidget {
                 child: Column(
                   children: [
                     _InfoRow(
-                      label: 'Flour Returned / واپس کیا گیا آٹا',
+                      label: _localized(
+                        context,
+                        'Flour Returned',
+                        'واپس کیا گیا آٹا',
+                      ),
                       value: order.deliveredFlourWeightGrams == null
-                          ? 'Not recorded'
-                          : _formatWeight(order.deliveredFlourWeightGrams!),
+                          ? _localized(
+                              context,
+                              'Not recorded',
+                              'درج نہیں کیا گیا',
+                            )
+                          : _weight(context, order.deliveredFlourWeightGrams!),
                       icon: Icons.inventory_2_outlined,
                     ),
                     const Divider(height: 22),
                     _InfoRow(
-                      label: 'Delivery Date / حوالگی کی تاریخ',
+                      label: _localized(
+                        context,
+                        'Delivery Date',
+                        'حوالگی کی تاریخ',
+                      ),
                       value: _formatDateTime(order.deliveredAt!),
                       icon: Icons.event_available_outlined,
                     ),
@@ -595,12 +674,10 @@ class _OrderDetailsContent extends ConsumerWidget {
               ),
             ),
           ],
-
           const SizedBox(height: 24),
-
           const Center(
             child: Text(
-              'ChakkiFlow | چکی فلو',
+              'ChakkiFlow',
               style: TextStyle(color: Colors.grey, fontWeight: FontWeight.w600),
             ),
           ),
@@ -630,28 +707,30 @@ class _ProcessingControls extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Processing Status / کام کی صورتحال',
-          style: TextStyle(fontWeight: FontWeight.w600),
+        Text(
+          _localized(context, 'Processing Status', 'کام کی صورتحال'),
+          style: const TextStyle(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 8),
-
         DropdownButtonFormField<String>(
           initialValue: order.processingStatus,
           decoration: const InputDecoration(
             border: OutlineInputBorder(),
             contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           ),
-          items: const [
+          items: [
             DropdownMenuItem(
               value: 'Received',
-              child: Text('Received / موصول'),
+              child: Text(_localized(context, 'Received', 'موصول')),
             ),
             DropdownMenuItem(
               value: 'Processing',
-              child: Text('Processing / پسائی جاری'),
+              child: Text(_localized(context, 'Processing', 'پسائی جاری')),
             ),
-            DropdownMenuItem(value: 'Ready', child: Text('Ready / تیار')),
+            DropdownMenuItem(
+              value: 'Ready',
+              child: Text(_localized(context, 'Ready', 'تیار')),
+            ),
           ],
           onChanged: (newStatus) async {
             if (newStatus == null || newStatus == order.processingStatus) {
@@ -660,17 +739,27 @@ class _ProcessingControls extends ConsumerWidget {
 
             try {
               final database = ref.read(appDatabaseProvider);
-
               await database.updateProcessingStatus(order.id, newStatus);
 
               ref.invalidate(orderDetailsProvider(order.id));
 
               if (!context.mounted) return;
 
+              final statusLabel = switch (newStatus) {
+                'Received' => _localized(context, 'Received', 'موصول'),
+                'Processing' => _localized(context, 'Processing', 'پسائی جاری'),
+                'Ready' => _localized(context, 'Ready', 'تیار'),
+                _ => newStatus,
+              };
+
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(
-                    'Status updated to $newStatus / صورتحال تبدیل ہو گئی',
+                    _localized(
+                      context,
+                      'Status updated to $statusLabel',
+                      'صورتحال تبدیل ہو کر $statusLabel ہو گئی',
+                    ),
                   ),
                 ),
               );
@@ -680,8 +769,11 @@ class _ProcessingControls extends ConsumerWidget {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(
-                    'Unable to update status / صورتحال تبدیل نہیں ہو سکی\n'
-                    '$error',
+                    _localized(
+                      context,
+                      'Unable to update status. Please try again.',
+                      'صورتحال تبدیل نہیں ہو سکی۔ براہ کرم دوبارہ کوشش کریں۔',
+                    ),
                   ),
                   duration: const Duration(seconds: 5),
                 ),
@@ -689,7 +781,6 @@ class _ProcessingControls extends ConsumerWidget {
             }
           },
         ),
-
         if (order.processingStatus == 'Ready') ...[
           const SizedBox(height: 14),
           SizedBox(
@@ -699,7 +790,9 @@ class _ProcessingControls extends ConsumerWidget {
                 _showDeliveryDialog(context, ref, order);
               },
               icon: const Icon(Icons.local_shipping_outlined),
-              label: const Text('Mark as Delivered / حوالہ کر دیا'),
+              label: Text(
+                _localized(context, 'Mark as Delivered', 'حوالہ کر دیا گیا'),
+              ),
             ),
           ),
         ],
@@ -725,20 +818,27 @@ Future<void> _showDeliveryDialog(
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              title: const Text('Complete Delivery\nحوالگی مکمل کریں'),
+              title: Text(
+                _localized(
+                  dialogContext,
+                  'Complete Delivery',
+                  'حوالگی مکمل کریں',
+                ),
+              ),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Invoice: ${order.invoiceNumber}'),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'Enter the actual weight of flour returned to the customer.',
+                  Text(
+                    '${_localized(dialogContext, 'Invoice', 'انوائس')}: ${order.invoiceNumber}',
                   ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'گاہک کو واپس کیے گئے آٹے کا اصل وزن درج کریں۔',
-                    style: TextStyle(color: Colors.grey, fontSize: 13),
+                  const SizedBox(height: 14),
+                  Text(
+                    _localized(
+                      dialogContext,
+                      'Enter the actual weight of flour returned to the customer.',
+                      'گاہک کو واپس کیے گئے آٹے کا اصل وزن درج کریں۔',
+                    ),
                   ),
                   const SizedBox(height: 16),
                   TextField(
@@ -746,11 +846,15 @@ Future<void> _showDeliveryDialog(
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    decoration: const InputDecoration(
-                      labelText: 'Flour Returned (kg) / آٹے کا وزن',
+                    decoration: InputDecoration(
+                      labelText: _localized(
+                        dialogContext,
+                        'Flour Returned (kg)',
+                        'واپس کیا گیا آٹا (کلوگرام)',
+                      ),
                       hintText: 'e.g. 24.50',
-                      suffixText: 'kg',
-                      border: OutlineInputBorder(),
+                      suffixText: _localized(dialogContext, 'kg', 'کلوگرام'),
+                      border: const OutlineInputBorder(),
                     ),
                   ),
                   if (validationError != null) ...[
@@ -767,7 +871,9 @@ Future<void> _showDeliveryDialog(
                   onPressed: () {
                     Navigator.pop(dialogContext);
                   },
-                  child: const Text('Cancel / منسوخ'),
+                  child: Text(
+                    _localized(dialogContext, 'Cancel', 'منسوخ کریں'),
+                  ),
                 ),
                 FilledButton(
                   onPressed: () {
@@ -777,15 +883,24 @@ Future<void> _showDeliveryDialog(
 
                     if (weight == null || !weight.isFinite || weight <= 0) {
                       setDialogState(() {
-                        validationError =
-                            'Enter a valid weight greater than zero.';
+                        validationError = _localized(
+                          dialogContext,
+                          'Enter a valid weight greater than zero.',
+                          'صفر سے زیادہ درست وزن درج کریں۔',
+                        );
                       });
                       return;
                     }
 
                     Navigator.pop(dialogContext, weight);
                   },
-                  child: const Text('Confirm Delivery / تصدیق کریں'),
+                  child: Text(
+                    _localized(
+                      dialogContext,
+                      'Confirm Delivery',
+                      'حوالگی کی تصدیق کریں',
+                    ),
+                  ),
                 ),
               ],
             );
@@ -814,8 +929,14 @@ Future<void> _showDeliveryDialog(
     if (!context.mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Delivery completed successfully / حوالگی مکمل ہو گئی'),
+      SnackBar(
+        content: Text(
+          _localized(
+            context,
+            'Delivery completed successfully.',
+            'حوالگی کامیابی سے مکمل ہو گئی۔',
+          ),
+        ),
       ),
     );
   } catch (error) {
@@ -824,8 +945,11 @@ Future<void> _showDeliveryDialog(
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Unable to complete delivery / حوالگی مکمل نہیں ہو سکی\n'
-          '$error',
+          _localized(
+            context,
+            'Unable to complete delivery. Please try again.',
+            'حوالگی مکمل نہیں ہو سکی۔ براہ کرم دوبارہ کوشش کریں۔',
+          ),
         ),
         duration: const Duration(seconds: 5),
       ),
@@ -854,36 +978,55 @@ Future<void> _showAddPaymentDialog(
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              title: const Text('Add Payment\nادائیگی درج کریں'),
+              title: Text(
+                _localized(dialogContext, 'Add Payment', 'ادائیگی درج کریں'),
+              ),
               content: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Invoice: ${order.invoiceNumber}'),
+                    Text(
+                      '${_localized(dialogContext, 'Invoice', 'انوائس')}: ${order.invoiceNumber}',
+                    ),
                     const SizedBox(height: 8),
-                    Text('Order Total: ${_formatMoney(order.totalInPaisa)}'),
+                    Text(
+                      '${_localized(dialogContext, 'Order Total', 'آرڈر کی کل رقم')}: '
+                      '${_money(dialogContext, order.totalInPaisa)}',
+                    ),
                     const SizedBox(height: 18),
                     TextField(
                       controller: amountController,
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
-                      decoration: const InputDecoration(
-                        labelText: 'Payment Amount (Rs.) / رقم',
+                      decoration: InputDecoration(
+                        labelText: _localized(
+                          dialogContext,
+                          'Payment Amount (Rs.)',
+                          'ادائیگی کی رقم (روپے)',
+                        ),
                         hintText: 'e.g. 1000',
-                        border: OutlineInputBorder(),
-                        prefixText: 'Rs. ',
+                        border: const OutlineInputBorder(),
+                        prefixText: _localized(dialogContext, 'Rs. ', 'روپے '),
                       ),
                     ),
                     const SizedBox(height: 14),
                     TextField(
                       controller: noteController,
                       maxLines: 2,
-                      decoration: const InputDecoration(
-                        labelText: 'Note (Optional) / تفصیل',
-                        hintText: 'e.g. First installment',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: _localized(
+                          dialogContext,
+                          'Note (Optional)',
+                          'تفصیل (اختیاری)',
+                        ),
+                        hintText: _localized(
+                          dialogContext,
+                          'e.g. First installment',
+                          'مثلاً پہلی قسط',
+                        ),
+                        border: const OutlineInputBorder(),
                       ),
                     ),
                     if (validationError != null) ...[
@@ -901,7 +1044,9 @@ Future<void> _showAddPaymentDialog(
                   onPressed: () {
                     Navigator.pop(dialogContext, false);
                   },
-                  child: const Text('Cancel / منسوخ'),
+                  child: Text(
+                    _localized(dialogContext, 'Cancel', 'منسوخ کریں'),
+                  ),
                 ),
                 FilledButton(
                   onPressed: () {
@@ -911,15 +1056,24 @@ Future<void> _showAddPaymentDialog(
 
                     if (amount == null || !amount.isFinite || amount <= 0) {
                       setDialogState(() {
-                        validationError =
-                            'Enter a valid payment amount greater than zero.';
+                        validationError = _localized(
+                          dialogContext,
+                          'Enter a valid payment amount greater than zero.',
+                          'صفر سے زیادہ درست ادائیگی کی رقم درج کریں۔',
+                        );
                       });
                       return;
                     }
 
                     Navigator.pop(dialogContext, true);
                   },
-                  child: const Text('Save Payment / محفوظ کریں'),
+                  child: Text(
+                    _localized(
+                      dialogContext,
+                      'Save Payment',
+                      'ادائیگی محفوظ کریں',
+                    ),
+                  ),
                 ),
               ],
             );
@@ -953,8 +1107,14 @@ Future<void> _showAddPaymentDialog(
     if (!context.mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Payment saved successfully / ادائیگی محفوظ ہو گئی'),
+      SnackBar(
+        content: Text(
+          _localized(
+            context,
+            'Payment saved successfully.',
+            'ادائیگی کامیابی سے محفوظ ہو گئی۔',
+          ),
+        ),
       ),
     );
   } catch (error) {
@@ -963,8 +1123,11 @@ Future<void> _showAddPaymentDialog(
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Unable to save payment / ادائیگی محفوظ نہیں ہو سکی\n'
-          '$error',
+          _localized(
+            context,
+            'Unable to save payment. Please check the amount and try again.',
+            'ادائیگی محفوظ نہیں ہو سکی۔ رقم چیک کریں اور دوبارہ کوشش کریں۔',
+          ),
         ),
         duration: const Duration(seconds: 5),
       ),
@@ -1007,14 +1170,18 @@ class _PaymentHistoryCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 10),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Payment Received / ادائیگی موصول',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                    _localized(
+                      context,
+                      'Payment Received',
+                      'ادائیگی موصول ہوئی',
+                    ),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
                 Text(
-                  _formatMoney(payment.amountInPaisa),
+                  _money(context, payment.amountInPaisa),
                   style: const TextStyle(
                     color: AppTheme.primaryGreen,
                     fontWeight: FontWeight.bold,
@@ -1025,14 +1192,14 @@ class _PaymentHistoryCard extends StatelessWidget {
             ),
             const Divider(height: 22),
             _InfoRow(
-              label: 'Payment Date / تاریخ ادائیگی',
+              label: _localized(context, 'Payment Date', 'ادائیگی کی تاریخ'),
               value: _formatDateTime(payment.paidAt),
               icon: Icons.calendar_today_outlined,
             ),
             if (payment.note != null && payment.note!.isNotEmpty) ...[
               const SizedBox(height: 12),
               _InfoRow(
-                label: 'Note / تفصیل',
+                label: _localized(context, 'Note', 'تفصیل'),
                 value: payment.note!,
                 icon: Icons.notes_outlined,
               ),
@@ -1054,9 +1221,6 @@ class _GrainItemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pricingQuantityKg = item.pricingQuantityGrams / 1000;
-    final receivedWeightKg = item.quantityGrams / 1000;
-
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: Padding(
@@ -1093,22 +1257,22 @@ class _GrainItemCard extends StatelessWidget {
             ),
             const Divider(height: 24),
             _InfoRow(
-              label: 'Grain Received / موصول شدہ اناج',
-              value: '${receivedWeightKg.toStringAsFixed(2)} kg',
+              label: _localized(context, 'Grain Received', 'موصول شدہ اناج'),
+              value: _weight(context, item.quantityGrams),
               icon: Icons.scale_outlined,
             ),
             const SizedBox(height: 12),
             _InfoRow(
-              label: 'Processing Rate / پسائی کا ریٹ',
+              label: _localized(context, 'Processing Rate', 'پسائی کا ریٹ'),
               value:
-                  '${_formatMoney(item.priceInPaisa)} / '
-                  '${pricingQuantityKg.toStringAsFixed(2)} kg',
+                  '${_money(context, item.priceInPaisa)} / '
+                  '${_weight(context, item.pricingQuantityGrams)}',
               icon: Icons.price_change_outlined,
             ),
             const Divider(height: 24),
             _InfoRow(
-              label: 'Item Charges / اس اناج کے چارجز',
-              value: _formatMoney(item.lineTotalInPaisa),
+              label: _localized(context, 'Item Charges', 'اس اناج کے چارجز'),
+              value: _money(context, item.lineTotalInPaisa),
               icon: Icons.payments_outlined,
               isHighlighted: true,
             ),
@@ -1129,18 +1293,9 @@ class _SectionHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-        ),
-        Text(
-          urduTitle,
-          style: const TextStyle(color: Colors.grey, fontSize: 13),
-        ),
-      ],
+    return Text(
+      _localized(context, title, urduTitle),
+      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
     );
   }
 }
@@ -1208,10 +1363,10 @@ class _StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = switch (status) {
-      'Received' => 'Received / موصول',
-      'Processing' => 'Processing / پسائی جاری',
-      'Ready' => 'Ready / تیار',
-      'Delivered' => 'Delivered / حوالے کر دیا',
+      'Received' => _localized(context, 'Received', 'موصول'),
+      'Processing' => _localized(context, 'Processing', 'پسائی جاری'),
+      'Ready' => _localized(context, 'Ready', 'تیار'),
+      'Delivered' => _localized(context, 'Delivered', 'حوالہ کر دیا گیا'),
       _ => status,
     };
 
@@ -1233,9 +1388,9 @@ class _PaymentStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = switch (status) {
-      'Unpaid' => 'Unpaid / بقایا',
-      'Partially Paid' => 'Partially Paid / جزوی ادائیگی',
-      'Paid' => 'Paid / ادا شدہ',
+      'Unpaid' => _localized(context, 'Unpaid', 'غیر ادا شدہ'),
+      'Partially Paid' => _localized(context, 'Partially Paid', 'جزوی ادائیگی'),
+      'Paid' => _localized(context, 'Paid', 'ادا شدہ'),
       _ => status,
     };
 
@@ -1289,7 +1444,7 @@ class _ErrorView extends StatelessWidget {
             FilledButton.icon(
               onPressed: onRetry,
               icon: const Icon(Icons.refresh),
-              label: const Text('Try Again / دوبارہ کوشش کریں'),
+              label: Text(_localized(context, 'Try Again', 'دوبارہ کوشش کریں')),
             ),
           ],
         ),
@@ -1298,15 +1453,7 @@ class _ErrorView extends StatelessWidget {
   }
 }
 
-// FORMATTING HELPERS
-
-String _formatMoney(int paisa) {
-  return 'Rs. ${(paisa / 100).toStringAsFixed(2)}';
-}
-
-String _formatWeight(int grams) {
-  return '${(grams / 1000).toStringAsFixed(2)} kg';
-}
+// DATE FORMATTING
 
 String _formatDateTime(DateTime date) {
   final day = date.day.toString().padLeft(2, '0');

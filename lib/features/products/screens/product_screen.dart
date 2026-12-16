@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_provider.dart';
+import '../../../core/localization/app_language.dart';
 import 'add_product_screen.dart';
 import 'edit_product_screen.dart';
 
@@ -20,61 +21,74 @@ class ProductScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final productsAsync = ref.watch(allProductsProvider);
+    final languageState = ref.watch(appLanguageProvider);
+    final isUrdu = languageState.value == AppLanguage.urdu;
+
+    String text(String english, String urdu) {
+      return isUrdu ? urdu : english;
+    }
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Product Management / مصنوعات کا انتظام'),
+        title: Text(text('Product Management', 'مصنوعات کا انتظام')),
       ),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Manage your products / اپنی مصنوعات کا انتظام کریں',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            Text(
+              text('Manage your products', 'اپنی مصنوعات کا انتظام کریں'),
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Add products and manage their prices and pricing units.\n'
-              'مصنوعات شامل کریں اور ان کی قیمتیں اور پیمائشی اکائیاں منظم کریں۔',
-              textAlign: TextAlign.center,
+            Text(
+              text(
+                'Add products and manage their prices and pricing units.',
+                'مصنوعات شامل کریں اور ان کی قیمتیں اور پیمائشی اکائیاں منظم کریں۔',
+              ),
+              textAlign: TextAlign.start,
             ),
             const SizedBox(height: 20),
-
             Expanded(
               child: productsAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (error, stackTrace) => Center(
                   child: Text(
-                    'Unable to load products.\n'
-                    'مصنوعات لوڈ نہیں ہو سکیں۔\n$error',
+                    text(
+                      'Unable to load products. Please try again.',
+                      'مصنوعات لوڈ نہیں ہو سکیں۔ براہِ کرم دوبارہ کوشش کریں۔',
+                    ),
                     textAlign: TextAlign.center,
                   ),
                 ),
                 data: (products) {
                   if (products.isEmpty) {
-                    return const Center(
+                    return Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
+                          const Icon(
                             Icons.inventory_2_outlined,
                             size: 48,
                             color: Colors.grey,
                           ),
-                          SizedBox(height: 12),
+                          const SizedBox(height: 12),
                           Text(
-                            'No products added yet.\n'
-                            'ابھی تک کوئی پروڈکٹ شامل نہیں کی گئی۔',
-                            style: TextStyle(fontSize: 16),
+                            text(
+                              'No products added yet.',
+                              'ابھی تک کوئی پروڈکٹ شامل نہیں کی گئی۔',
+                            ),
+                            style: const TextStyle(fontSize: 16),
                             textAlign: TextAlign.center,
                           ),
-                          SizedBox(height: 4),
+                          const SizedBox(height: 4),
                           Text(
-                            'Your saved products will appear here.\n'
-                            'آپ کی محفوظ کردہ مصنوعات یہاں نظر آئیں گی۔',
-                            style: TextStyle(color: Colors.grey),
+                            text(
+                              'Your saved products will appear here.',
+                              'آپ کی محفوظ کردہ مصنوعات یہاں نظر آئیں گی۔',
+                            ),
+                            style: const TextStyle(color: Colors.grey),
                             textAlign: TextAlign.center,
                           ),
                         ],
@@ -121,7 +135,9 @@ class ProductScreen extends ConsumerWidget {
                               const SizedBox(width: 8),
                               Chip(
                                 label: Text(
-                                  product.isActive ? 'Active' : 'Inactive',
+                                  product.isActive
+                                      ? text('Active', 'فعال')
+                                      : text('Inactive', 'غیر فعال'),
                                   style: TextStyle(
                                     fontSize: 11,
                                     color: product.isActive
@@ -138,8 +154,9 @@ class ProductScreen extends ConsumerWidget {
                             ],
                           ),
                           subtitle: Text(
-                            'Rs. $priceInRupees per '
-                            '$pricingQuantityKg kg',
+                            isUrdu
+                                ? '$priceInRupees روپے فی $pricingQuantityKg کلوگرام'
+                                : 'Rs. $priceInRupees per $pricingQuantityKg kg',
                           ),
                           trailing: PopupMenuButton<String>(
                             onSelected: (value) async {
@@ -167,30 +184,47 @@ class ProductScreen extends ConsumerWidget {
 
                                 final confirmed = await showDialog<bool>(
                                   context: context,
-                                  builder: (context) => AlertDialog(
+                                  builder: (dialogContext) => AlertDialog(
                                     title: Text(
                                       isActivating
-                                          ? 'Activate Product'
-                                          : 'Deactivate Product',
+                                          ? text(
+                                              'Activate Product',
+                                              'پروڈکٹ دوبارہ فعال کریں',
+                                            )
+                                          : text(
+                                              'Deactivate Product',
+                                              'پروڈکٹ غیر فعال کریں',
+                                            ),
                                     ),
                                     content: Text(
                                       isActivating
-                                          ? 'Do you want to activate ${product.name} again?'
-                                          : 'Are you sure you want to deactivate ${product.name}?',
+                                          ? text(
+                                              'Do you want to activate ${product.name} again?',
+                                              'کیا آپ ${product.name} کو دوبارہ فعال کرنا چاہتے ہیں؟',
+                                            )
+                                          : text(
+                                              'Are you sure you want to deactivate ${product.name}?',
+                                              'کیا آپ واقعی ${product.name} کو غیر فعال کرنا چاہتے ہیں؟',
+                                            ),
                                     ),
                                     actions: [
                                       TextButton(
                                         onPressed: () =>
-                                            Navigator.pop(context, false),
-                                        child: const Text('Cancel'),
+                                            Navigator.pop(dialogContext, false),
+                                        child: Text(
+                                          text('Cancel', 'منسوخ کریں'),
+                                        ),
                                       ),
                                       FilledButton(
                                         onPressed: () =>
-                                            Navigator.pop(context, true),
+                                            Navigator.pop(dialogContext, true),
                                         child: Text(
                                           isActivating
-                                              ? 'Activate'
-                                              : 'Deactivate',
+                                              ? text('Activate', 'فعال کریں')
+                                              : text(
+                                                  'Deactivate',
+                                                  'غیر فعال کریں',
+                                                ),
                                         ),
                                       ),
                                     ],
@@ -223,19 +257,39 @@ class ProductScreen extends ConsumerWidget {
                                       SnackBar(
                                         content: Text(
                                           isActivating
-                                              ? 'Product activated successfully.'
-                                              : 'Product deactivated successfully.',
+                                              ? text(
+                                                  'Product activated successfully.',
+                                                  'پروڈکٹ کامیابی سے فعال ہو گئی۔',
+                                                )
+                                              : text(
+                                                  'Product deactivated successfully.',
+                                                  'پروڈکٹ کامیابی سے غیر فعال ہو گئی۔',
+                                                ),
+                                        ),
+                                      ),
+                                    );
+                                  } else {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          text(
+                                            'Unable to update product status.',
+                                            'پروڈکٹ کی حالت تبدیل نہیں ہو سکی۔',
+                                          ),
                                         ),
                                       ),
                                     );
                                   }
-                                } catch (error) {
+                                } catch (_) {
                                   if (!context.mounted) return;
 
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content: Text(
-                                        'Unable to update product status: $error',
+                                        text(
+                                          'Unable to update product status. Please try again.',
+                                          'پروڈکٹ کی حالت تبدیل نہیں ہو سکی۔ براہِ کرم دوبارہ کوشش کریں۔',
+                                        ),
                                       ),
                                     ),
                                   );
@@ -243,9 +297,11 @@ class ProductScreen extends ConsumerWidget {
                               }
                             },
                             itemBuilder: (context) => [
-                              const PopupMenuItem(
+                              PopupMenuItem(
                                 value: 'edit',
-                                child: Text('Edit Product / ترمیم کریں'),
+                                child: Text(
+                                  text('Edit Product', 'پروڈکٹ میں ترمیم کریں'),
+                                ),
                               ),
                               PopupMenuItem(
                                 value: product.isActive
@@ -253,8 +309,14 @@ class ProductScreen extends ConsumerWidget {
                                     : 'activate',
                                 child: Text(
                                   product.isActive
-                                      ? 'Deactivate Product / غیر فعال کریں'
-                                      : 'Activate Product / دوبارہ فعال کریں',
+                                      ? text(
+                                          'Deactivate Product',
+                                          'پروڈکٹ غیر فعال کریں',
+                                        )
+                                      : text(
+                                          'Activate Product',
+                                          'پروڈکٹ دوبارہ فعال کریں',
+                                        ),
                                 ),
                               ),
                             ],
@@ -266,9 +328,7 @@ class ProductScreen extends ConsumerWidget {
                 },
               ),
             ),
-
             const SizedBox(height: 12),
-
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
@@ -287,7 +347,7 @@ class ProductScreen extends ConsumerWidget {
                   }
                 },
                 icon: const Icon(Icons.add),
-                label: const Text('Add Product / پروڈکٹ شامل کریں'),
+                label: Text(text('Add Product', 'پروڈکٹ شامل کریں')),
               ),
             ),
           ],

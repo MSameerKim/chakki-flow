@@ -82,6 +82,12 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
   bool isInitialized = false;
   bool isSaving = false;
 
+  bool get isUrdu => Localizations.localeOf(context).languageCode == 'ur';
+
+  String _t(String english, String urdu) {
+    return isUrdu ? urdu : english;
+  }
+
   @override
   void dispose() {
     newQuantityController.dispose();
@@ -100,17 +106,14 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Edit Order', style: TextStyle(fontWeight: FontWeight.bold)),
-            Text('آرڈر میں ترمیم', style: TextStyle(fontSize: 12)),
-          ],
+        title: Text(
+          _t('Edit Order', 'آرڈر میں ترمیم'),
+          style: const TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
       body: dataAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, stackTrace) => _errorView(error.toString()),
+        error: (error, stackTrace) => _errorView(),
         data: (data) {
           if (!isInitialized) {
             _initialize(data);
@@ -118,11 +121,14 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
 
           if (data.order.deliveredAt != null ||
               data.order.processingStatus == 'Delivered') {
-            return const Center(
+            return Center(
               child: Padding(
-                padding: EdgeInsets.all(24),
+                padding: const EdgeInsets.all(24),
                 child: Text(
-                  'Delivered orders cannot be edited. / حوالے کیے گئے آرڈر میں ترمیم نہیں ہو سکتی۔',
+                  _t(
+                    'Delivered orders cannot be edited.',
+                    'حوالے کیے گئے آرڈر میں ترمیم نہیں ہو سکتی۔',
+                  ),
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -177,9 +183,9 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Invoice / انوائس',
-                    style: TextStyle(color: Colors.grey),
+                  Text(
+                    _t('Invoice', 'انوائس'),
+                    style: const TextStyle(color: Colors.grey),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -190,38 +196,38 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    'Original invoice number and order date will remain unchanged. / اصل انوائس نمبر اور تاریخ تبدیل نہیں ہوں گے۔',
-                    style: TextStyle(fontSize: 12, color: Colors.grey),
+                  Text(
+                    _t(
+                      'The original invoice number and order date will remain unchanged.',
+                      'اصل انوائس نمبر اور آرڈر کی تاریخ تبدیل نہیں ہوں گے۔',
+                    ),
+                    style: const TextStyle(fontSize: 12, color: Colors.grey),
                   ),
                 ],
               ),
             ),
           ),
-
           const SizedBox(height: 20),
-
           _sectionTitle(
             'Customer Details',
             'گاہک کی تفصیلات',
             Icons.person_outline,
           ),
           const SizedBox(height: 10),
-
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: DropdownButtonFormField<int?>(
                 initialValue: selectedCustomerId,
                 isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Customer / گاہک',
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: _t('Customer', 'گاہک'),
+                  border: const OutlineInputBorder(),
                 ),
                 items: [
-                  const DropdownMenuItem<int?>(
+                  DropdownMenuItem<int?>(
                     value: null,
-                    child: Text('Walk-in Customer / عام گاہک'),
+                    child: Text(_t('Walk-in Customer', 'عام گاہک')),
                   ),
                   ...data.customers.map(
                     (customer) => DropdownMenuItem<int?>(
@@ -238,12 +244,9 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
               ),
             ),
           ),
-
           const SizedBox(height: 20),
-
           _sectionTitle('Grain Items', 'اناج کی تفصیلات', Icons.scale_outlined),
           const SizedBox(height: 10),
-
           ...orderItems.asMap().entries.map((entry) {
             final index = entry.key;
             final item = entry.value;
@@ -260,12 +263,12 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            'Grain ${index + 1} / اناج ${index + 1}',
+                            isUrdu ? 'اناج ${index + 1}' : 'Grain ${index + 1}',
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Remove / ہٹائیں',
+                          tooltip: _t('Remove', 'ہٹائیں'),
                           onPressed: () {
                             setState(() {
                               final removed = orderItems.removeAt(index);
@@ -283,16 +286,16 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
                     DropdownButtonFormField<int?>(
                       initialValue: item.productId,
                       isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Grain Type / اناج کی قسم',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: _t('Grain Type', 'اناج کی قسم'),
+                        border: const OutlineInputBorder(),
                       ),
-                      hint: const Text('Select grain / اناج منتخب کریں'),
+                      hint: Text(_t('Select grain', 'اناج منتخب کریں')),
                       items: data.products.map((product) {
                         return DropdownMenuItem<int?>(
                           value: product.id,
                           child: Text(
-                            '${product.name} — ${product.isActive ? "Active" : "Inactive"}',
+                            '${product.name} — ${product.isActive ? _t("Active", "فعال") : _t("Inactive", "غیر فعال")}',
                             overflow: TextOverflow.ellipsis,
                           ),
                         );
@@ -309,10 +312,13 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
-                      decoration: const InputDecoration(
-                        labelText: 'Received Weight (kg) / موصول شدہ وزن',
-                        border: OutlineInputBorder(),
-                        prefixIcon: Icon(Icons.scale_outlined),
+                      decoration: InputDecoration(
+                        labelText: _t(
+                          'Received Weight (kg)',
+                          'موصول شدہ وزن (کلوگرام)',
+                        ),
+                        border: const OutlineInputBorder(),
+                        prefixIcon: const Icon(Icons.scale_outlined),
                       ),
                       onChanged: (_) => setState(() {}),
                     ),
@@ -321,28 +327,26 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
               ),
             );
           }),
-
           const SizedBox(height: 8),
-
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Add Another Grain / مزید اناج شامل کریں',
-                    style: TextStyle(fontWeight: FontWeight.bold),
+                  Text(
+                    _t('Add Another Grain', 'مزید اناج شامل کریں'),
+                    style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<int>(
                     initialValue: selectedProductId,
                     isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Grain Type / اناج کی قسم',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: _t('Grain Type', 'اناج کی قسم'),
+                      border: const OutlineInputBorder(),
                     ),
-                    hint: const Text('Select grain / اناج منتخب کریں'),
+                    hint: Text(_t('Select grain', 'اناج منتخب کریں')),
                     items: data.products
                         .where((product) => product.isActive)
                         .map(
@@ -364,38 +368,38 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    decoration: const InputDecoration(
-                      labelText: 'Received Weight (kg) / وزن',
-                      hintText: 'e.g. 25',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: _t(
+                        'Received Weight (kg)',
+                        'موصول شدہ وزن (کلوگرام)',
+                      ),
+                      hintText: _t('e.g. 25', 'مثلاً 25'),
+                      border: const OutlineInputBorder(),
                     ),
                   ),
                   const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
-                      onPressed: () => _addGrain(data.products),
+                      onPressed: () => _addGrain(),
                       icon: const Icon(Icons.add),
-                      label: const Text('Add Grain / اناج شامل کریں'),
+                      label: Text(_t('Add Grain', 'اناج شامل کریں')),
                     ),
                   ),
                 ],
               ),
             ),
           ),
-
           const SizedBox(height: 20),
-
           _sectionTitle('Charges', 'چارجز', Icons.receipt_outlined),
           const SizedBox(height: 10),
-
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
                   _summaryRow(
-                    'Processing Charges / پسائی کے چارجز',
+                    _t('Processing Charges', 'پسائی کے چارجز'),
                     _formatMoney(subtotal),
                   ),
                   const SizedBox(height: 16),
@@ -405,15 +409,18 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
                       decimal: true,
                     ),
                     onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Additional Charges (Rs.) / اضافی چارجز',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: _t(
+                        'Additional Charges (Rs.)',
+                        'اضافی چارجز (روپے)',
+                      ),
+                      border: const OutlineInputBorder(),
                       prefixText: 'Rs. ',
                     ),
                   ),
                   const Divider(height: 28),
                   _summaryRow(
-                    'New Total / نئی کل رقم',
+                    _t('New Total', 'نئی کل رقم'),
                     _formatMoney(grandTotal),
                     isTotal: true,
                   ),
@@ -421,21 +428,20 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
               ),
             ),
           ),
-
           const SizedBox(height: 12),
-
-          const Text(
-            'Existing product rates are preserved when the same grain is retained. Newly added grains use their current product rates. / موجودہ اناج کا پرانا ریٹ برقرار رہے گا، جبکہ نئے اناج پر موجودہ ریٹ لاگو ہوگا۔',
-            style: TextStyle(fontSize: 12, color: Colors.grey),
+          Text(
+            _t(
+              'Existing product rates are preserved when the same grain is retained. Newly added grains use their current product rates.',
+              'موجودہ اناج کا پرانا ریٹ برقرار رہے گا، جبکہ نئے شامل کیے گئے اناج پر موجودہ ریٹ لاگو ہوگا۔',
+            ),
+            style: const TextStyle(fontSize: 12, color: Colors.grey),
           ),
-
           const SizedBox(height: 24),
-
           SizedBox(
             width: double.infinity,
             height: 54,
             child: FilledButton.icon(
-              onPressed: isSaving ? null : () => _saveOrder(data),
+              onPressed: isSaving ? null : () => _saveOrder(),
               icon: isSaving
                   ? const SizedBox(
                       height: 18,
@@ -448,8 +454,8 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
                   : const Icon(Icons.save_outlined),
               label: Text(
                 isSaving
-                    ? 'Saving... / محفوظ ہو رہا ہے'
-                    : 'Save Changes / تبدیلیاں محفوظ کریں',
+                    ? _t('Saving...', 'محفوظ ہو رہا ہے...')
+                    : _t('Save Changes', 'تبدیلیاں محفوظ کریں'),
               ),
             ),
           ),
@@ -459,12 +465,12 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
     );
   }
 
-  void _addGrain(List<Product> products) {
+  void _addGrain() {
     final productId = selectedProductId;
     final quantity = double.tryParse(newQuantityController.text.trim());
 
     if (productId == null) {
-      _showMessage('Please select grain / اناج منتخب کریں');
+      _showMessage(_t('Please select a grain.', 'براہ کرم اناج منتخب کریں۔'));
       return;
     }
 
@@ -473,7 +479,7 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
         quantity <= 0 ||
         quantity > 1000000 ||
         (quantity * 1000).round() <= 0) {
-      _showMessage('Enter a valid weight / درست وزن درج کریں');
+      _showMessage(_t('Enter a valid weight.', 'درست وزن درج کریں۔'));
       return;
     }
 
@@ -522,9 +528,14 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
     return subtotal;
   }
 
-  Future<void> _saveOrder(EditOrderData data) async {
+  Future<void> _saveOrder() async {
     if (orderItems.isEmpty) {
-      _showMessage('An order must contain at least one grain item.');
+      _showMessage(
+        _t(
+          'An order must contain at least one grain item.',
+          'آرڈر میں کم از کم ایک اناج کا اندراج ہونا ضروری ہے۔',
+        ),
+      );
       return;
     }
 
@@ -537,7 +548,7 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
         additionalCharges < 0 ||
         additionalCharges > 100000000) {
       _showMessage(
-        'Enter valid additional charges / درست اضافی چارجز درج کریں',
+        _t('Enter valid additional charges.', 'درست اضافی چارجز درج کریں۔'),
       );
       return;
     }
@@ -550,7 +561,10 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
 
       if (productId == null) {
         _showMessage(
-          'Select a grain for every item / ہر آئٹم کا اناج منتخب کریں',
+          _t(
+            'Select a grain for every item.',
+            'ہر آئٹم کے لیے اناج منتخب کریں۔',
+          ),
         );
         return;
       }
@@ -561,7 +575,10 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
           quantity > 1000000 ||
           (quantity * 1000).round() <= 0) {
         _showMessage(
-          'Enter valid weights for every item / ہر آئٹم کا درست وزن درج کریں',
+          _t(
+            'Enter a valid weight for every item.',
+            'ہر آئٹم کے لیے درست وزن درج کریں۔',
+          ),
         );
         return;
       }
@@ -593,16 +610,23 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Order updated successfully / آرڈر اپ ڈیٹ ہو گیا'),
+        SnackBar(
+          content: Text(
+            _t('Order updated successfully.', 'آرڈر کامیابی سے اپ ڈیٹ ہو گیا۔'),
+          ),
         ),
       );
 
       Navigator.pop(context, true);
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
 
-      _showMessage('Unable to update order / آرڈر اپ ڈیٹ نہیں ہو سکا: $error');
+      _showMessage(
+        _t(
+          'Unable to update order. Please try again.',
+          'آرڈر اپ ڈیٹ نہیں ہو سکا۔ براہ کرم دوبارہ کوشش کریں۔',
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -612,7 +636,7 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
     }
   }
 
-  Widget _errorView(String error) {
+  Widget _errorView() {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -621,13 +645,16 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
           children: [
             const Icon(Icons.error_outline, size: 44, color: Colors.red),
             const SizedBox(height: 12),
-            const Text(
-              'Unable to load order / آرڈر لوڈ نہیں ہو سکا',
+            Text(
+              _t('Unable to load order.', 'آرڈر لوڈ نہیں ہو سکا۔'),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
             Text(
-              error,
+              _t(
+                'Please check your connection and try again.',
+                'براہ کرم کنکشن چیک کریں اور دوبارہ کوشش کریں۔',
+              ),
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 12, color: Colors.grey),
             ),
@@ -636,7 +663,7 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
               onPressed: () {
                 ref.invalidate(editOrderDataProvider(widget.orderId));
               },
-              child: const Text('Try Again / دوبارہ کوشش کریں'),
+              child: Text(_t('Try Again', 'دوبارہ کوشش کریں')),
             ),
           ],
         ),
@@ -650,21 +677,9 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
         Icon(icon, color: const Color(0xFF245C43)),
         const SizedBox(width: 10),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                urdu,
-                style: const TextStyle(color: Colors.grey, fontSize: 12),
-              ),
-            ],
+          child: Text(
+            _t(title, urdu),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
         ),
       ],
@@ -696,11 +711,13 @@ class _EditOrderScreenState extends ConsumerState<EditOrderScreen> {
   }
 
   void _showMessage(String message) {
+    if (!mounted) return;
+
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
   }
-}
 
-String _formatMoney(int paisa) {
-  return 'Rs. ${(paisa / 100).toStringAsFixed(2)}';
+  String _formatMoney(int paisa) {
+    return 'Rs. ${(paisa / 100).toStringAsFixed(2)}';
+  }
 }

@@ -3,11 +3,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/database/app_database.dart';
 import 'core/database/database_provider.dart';
+import 'core/localization/app_language.dart';
 import 'core/theme/app_theme.dart';
-import 'features/products/screens/product_screen.dart';
 import 'features/customers/screens/customers_screen.dart';
 import 'features/orders/screens/billing_screen.dart';
 import 'features/orders/screens/order_details_screen.dart';
+import 'features/products/screens/product_screen.dart';
 import 'features/reports/screens/reports_screen.dart';
 import 'features/settings/screens/settings_screen.dart';
 
@@ -89,15 +90,28 @@ void main() {
   runApp(const ProviderScope(child: ChakkiFlowApp()));
 }
 
-class ChakkiFlowApp extends StatelessWidget {
+class ChakkiFlowApp extends ConsumerWidget {
   const ChakkiFlowApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final languageState = ref.watch(appLanguageProvider);
+    final language = languageState.value ?? AppLanguage.english;
+    final isUrdu = language == AppLanguage.urdu;
+
     return MaterialApp(
       title: 'ChakkiFlow',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
+      locale: Locale(isUrdu ? 'ur' : 'en'),
+      supportedLocales: const [Locale('en'), Locale('ur')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      builder: (context, child) {
+        return Directionality(
+          textDirection: isUrdu ? TextDirection.rtl : TextDirection.ltr,
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: const MainNavigation(),
     );
   }
@@ -127,6 +141,8 @@ class _MainNavigationState extends State<MainNavigation> {
 
   @override
   Widget build(BuildContext context) {
+    final isUrdu = Localizations.localeOf(context).languageCode == 'ur';
+
     return Scaffold(
       body: IndexedStack(index: selectedIndex, children: pages),
       bottomNavigationBar: NavigationBar(
@@ -136,31 +152,31 @@ class _MainNavigationState extends State<MainNavigation> {
             selectedIndex = index;
           });
         },
-        destinations: const [
+        destinations: [
           NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Home',
+            icon: const Icon(Icons.home_outlined),
+            selectedIcon: const Icon(Icons.home),
+            label: isUrdu ? 'ہوم' : 'Home',
           ),
           NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long),
-            label: 'Orders',
+            icon: const Icon(Icons.receipt_long_outlined),
+            selectedIcon: const Icon(Icons.receipt_long),
+            label: isUrdu ? 'آرڈرز' : 'Orders',
           ),
           NavigationDestination(
-            icon: Icon(Icons.people_outline),
-            selectedIcon: Icon(Icons.people),
-            label: 'Customers',
+            icon: const Icon(Icons.people_outline),
+            selectedIcon: const Icon(Icons.people),
+            label: isUrdu ? 'گاہک' : 'Customers',
           ),
           NavigationDestination(
-            icon: Icon(Icons.bar_chart_outlined),
-            selectedIcon: Icon(Icons.bar_chart),
-            label: 'Reports',
+            icon: const Icon(Icons.bar_chart_outlined),
+            selectedIcon: const Icon(Icons.bar_chart),
+            label: isUrdu ? 'رپورٹس' : 'Reports',
           ),
           NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings),
-            label: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+            selectedIcon: const Icon(Icons.settings),
+            label: isUrdu ? 'ترتیبات' : 'Settings',
           ),
         ],
       ),
@@ -177,20 +193,24 @@ class DashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isUrdu = Localizations.localeOf(context).languageCode == 'ur';
     final dashboardAsync = ref.watch(dashboardOverviewProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Column(
+        title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('ChakkiFlow', style: TextStyle(fontWeight: FontWeight.bold)),
-            Text('چکی فلو', style: TextStyle(fontSize: 12)),
+            const Text(
+              'ChakkiFlow',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            if (isUrdu) const Text('چکی فلو', style: TextStyle(fontSize: 12)),
           ],
         ),
         actions: [
           IconButton(
-            tooltip: 'Refresh Dashboard',
+            tooltip: isUrdu ? 'ڈیش بورڈ تازہ کریں' : 'Refresh Dashboard',
             onPressed: () {
               ref.invalidate(dashboardOverviewProvider);
             },
@@ -209,14 +229,12 @@ class DashboardScreen extends ConsumerWidget {
               children: [
                 const Icon(Icons.error_outline, size: 48, color: Colors.red),
                 const SizedBox(height: 12),
-                const Text(
-                  'Unable to load business overview',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+                Text(
+                  isUrdu
+                      ? 'کاروبار کا خلاصہ لوڈ نہیں ہو سکا'
+                      : 'Unable to load business overview',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
                   textAlign: TextAlign.center,
-                ),
-                const Text(
-                  'کاروبار کا خلاصہ لوڈ نہیں ہو سکا',
-                  style: TextStyle(color: Colors.grey),
                 ),
                 const SizedBox(height: 12),
                 FilledButton.icon(
@@ -224,7 +242,7 @@ class DashboardScreen extends ConsumerWidget {
                     ref.invalidate(dashboardOverviewProvider);
                   },
                   icon: const Icon(Icons.refresh),
-                  label: const Text('Try Again / دوبارہ کوشش کریں'),
+                  label: Text(isUrdu ? 'دوبارہ کوشش کریں' : 'Try Again'),
                 ),
               ],
             ),
@@ -241,19 +259,22 @@ class DashboardScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Business Overview',
-                    style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
-                  ),
-                  const Text(
-                    'کاروبار کا خلاصہ',
-                    style: TextStyle(color: Colors.grey, fontSize: 15),
+                  Text(
+                    isUrdu ? 'کاروبار کا خلاصہ' : 'Business Overview',
+                    style: const TextStyle(
+                      fontSize: 23,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   const SizedBox(height: 20),
                   _SummaryCard(
-                    title: "Today's Processing Charges",
-                    urduTitle: 'آج کے پسائی کے چارجز',
-                    value: _formatMoney(data.todayChargesInPaisa),
+                    title: isUrdu
+                        ? 'آج کے پسائی کے چارجز'
+                        : "Today's Processing Charges",
+                    value: _formatMoney(
+                      data.todayChargesInPaisa,
+                      isUrdu: isUrdu,
+                    ),
                     icon: Icons.account_balance_wallet_outlined,
                     color: AppTheme.primaryGreen,
                   ),
@@ -262,8 +283,7 @@ class DashboardScreen extends ConsumerWidget {
                     children: [
                       Expanded(
                         child: _SmallSummaryCard(
-                          title: "Today's Orders",
-                          urduTitle: 'آج کے آرڈرز',
+                          title: isUrdu ? 'آج کے آرڈرز' : "Today's Orders",
                           value: data.todayOrders.toString(),
                           icon: Icons.receipt_long,
                         ),
@@ -271,8 +291,7 @@ class DashboardScreen extends ConsumerWidget {
                       const SizedBox(width: 12),
                       Expanded(
                         child: _SmallSummaryCard(
-                          title: 'Customers',
-                          urduTitle: 'گاہک',
+                          title: isUrdu ? 'گاہک' : 'Customers',
                           value: data.totalCustomers.toString(),
                           icon: Icons.people_outline,
                         ),
@@ -284,8 +303,9 @@ class DashboardScreen extends ConsumerWidget {
                     children: [
                       Expanded(
                         child: _SmallSummaryCard(
-                          title: 'Pending Deliveries',
-                          urduTitle: 'باقی ڈیلیوریز',
+                          title: isUrdu
+                              ? 'باقی ڈیلیوریز'
+                              : 'Pending Deliveries',
                           value: data.pendingDeliveries.toString(),
                           icon: Icons.pending_actions,
                         ),
@@ -293,20 +313,24 @@ class DashboardScreen extends ConsumerWidget {
                       const SizedBox(width: 12),
                       Expanded(
                         child: _SmallSummaryCard(
-                          title: 'Outstanding',
-                          urduTitle: 'باقی ادائیگی',
-                          value: _formatMoney(data.outstandingInPaisa),
+                          title: isUrdu ? 'باقی ادائیگی' : 'Outstanding',
+                          value: _formatMoney(
+                            data.outstandingInPaisa,
+                            isUrdu: isUrdu,
+                          ),
                           icon: Icons.money_off,
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 28),
-                  const Text(
-                    'Quick Actions',
-                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+                  Text(
+                    isUrdu ? 'فوری کام' : 'Quick Actions',
+                    style: const TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                  const Text('فوری کام', style: TextStyle(color: Colors.grey)),
                   const SizedBox(height: 14),
                   SizedBox(
                     width: double.infinity,
@@ -324,9 +348,9 @@ class DashboardScreen extends ConsumerWidget {
                         ref.invalidate(ordersHistoryProvider);
                       },
                       icon: const Icon(Icons.add),
-                      label: const Text(
-                        'New Order  |  نیا آرڈر',
-                        style: TextStyle(fontSize: 16),
+                      label: Text(
+                        isUrdu ? 'نیا آرڈر' : 'New Order',
+                        style: const TextStyle(fontSize: 16),
                       ),
                     ),
                   ),
@@ -335,8 +359,7 @@ class DashboardScreen extends ConsumerWidget {
                     children: [
                       Expanded(
                         child: _ActionCard(
-                          title: 'Products',
-                          urduTitle: 'اشیاء',
+                          title: isUrdu ? 'اشیاء' : 'Products',
                           icon: Icons.grain,
                           onTap: () async {
                             await Navigator.push(
@@ -345,7 +368,6 @@ class DashboardScreen extends ConsumerWidget {
                                 builder: (context) => const ProductScreen(),
                               ),
                             );
-
                             ref.invalidate(dashboardOverviewProvider);
                           },
                         ),
@@ -353,8 +375,7 @@ class DashboardScreen extends ConsumerWidget {
                       const SizedBox(width: 12),
                       Expanded(
                         child: _ActionCard(
-                          title: 'View Orders',
-                          urduTitle: 'آرڈرز دیکھیں',
+                          title: isUrdu ? 'آرڈرز دیکھیں' : 'View Orders',
                           icon: Icons.history,
                           onTap: () async {
                             await Navigator.push(
@@ -363,7 +384,6 @@ class DashboardScreen extends ConsumerWidget {
                                 builder: (context) => const OrdersScreen(),
                               ),
                             );
-
                             ref.invalidate(dashboardOverviewProvider);
                             ref.invalidate(ordersHistoryProvider);
                           },
@@ -372,13 +392,12 @@ class DashboardScreen extends ConsumerWidget {
                     ],
                   ),
                   const SizedBox(height: 28),
-                  const Text(
-                    'Recent Activity',
-                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-                  ),
-                  const Text(
-                    'حالیہ سرگرمیاں',
-                    style: TextStyle(color: Colors.grey),
+                  Text(
+                    isUrdu ? 'حالیہ آرڈرز' : 'Recent Orders',
+                    style: const TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   if (data.recentOrders.isEmpty)
@@ -387,17 +406,17 @@ class DashboardScreen extends ConsumerWidget {
                         padding: const EdgeInsets.all(20),
                         child: Center(
                           child: Column(
-                            children: const [
-                              Icon(
+                            children: [
+                              const Icon(
                                 Icons.inbox_outlined,
                                 size: 38,
                                 color: Colors.grey,
                               ),
-                              SizedBox(height: 8),
-                              Text('No orders yet'),
+                              const SizedBox(height: 8),
                               Text(
-                                'ابھی کوئی آرڈر موجود نہیں',
-                                style: TextStyle(color: Colors.grey),
+                                isUrdu
+                                    ? 'ابھی کوئی آرڈر موجود نہیں'
+                                    : 'No orders yet',
                               ),
                             ],
                           ),
@@ -424,14 +443,12 @@ class DashboardScreen extends ConsumerWidget {
 
 class _SummaryCard extends StatelessWidget {
   final String title;
-  final String urduTitle;
   final String value;
   final IconData icon;
   final Color color;
 
   const _SummaryCard({
     required this.title,
-    required this.urduTitle,
     required this.value,
     required this.icon,
     required this.color,
@@ -454,7 +471,6 @@ class _SummaryCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title, style: const TextStyle(color: Colors.grey)),
-                  Text(urduTitle, style: const TextStyle(color: Colors.grey)),
                   const SizedBox(height: 5),
                   Text(
                     value,
@@ -479,13 +495,11 @@ class _SummaryCard extends StatelessWidget {
 
 class _SmallSummaryCard extends StatelessWidget {
   final String title;
-  final String urduTitle;
   final String value;
   final IconData icon;
 
   const _SmallSummaryCard({
     required this.title,
-    required this.urduTitle,
     required this.value,
     required this.icon,
   });
@@ -501,7 +515,6 @@ class _SmallSummaryCard extends StatelessWidget {
             Icon(icon, color: AppTheme.primaryGreen),
             const SizedBox(height: 12),
             Text(title, style: const TextStyle(color: Colors.grey)),
-            Text(urduTitle, style: const TextStyle(color: Colors.grey)),
             const SizedBox(height: 5),
             Text(
               value,
@@ -520,13 +533,11 @@ class _SmallSummaryCard extends StatelessWidget {
 
 class _ActionCard extends StatelessWidget {
   final String title;
-  final String urduTitle;
   final IconData icon;
   final VoidCallback onTap;
 
   const _ActionCard({
     required this.title,
-    required this.urduTitle,
     required this.icon,
     required this.onTap,
   });
@@ -544,10 +555,6 @@ class _ActionCard extends StatelessWidget {
               Icon(icon, size: 28, color: AppTheme.primaryGreen),
               const SizedBox(height: 8),
               Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-              Text(
-                urduTitle,
-                style: const TextStyle(color: Colors.grey, fontSize: 12),
-              ),
             ],
           ),
         ),
@@ -565,23 +572,18 @@ class OrdersScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isUrdu = Localizations.localeOf(context).languageCode == 'ur';
     final ordersAsync = ref.watch(ordersHistoryProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Order History',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-            Text('آرڈرز کی تفصیلات', style: TextStyle(fontSize: 12)),
-          ],
+        title: Text(
+          isUrdu ? 'آرڈرز کی تفصیلات' : 'Order History',
+          style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         actions: [
           IconButton(
-            tooltip: 'Refresh',
+            tooltip: isUrdu ? 'تازہ کریں' : 'Refresh',
             onPressed: () => ref.invalidate(ordersHistoryProvider),
             icon: const Icon(Icons.refresh),
           ),
@@ -597,19 +599,15 @@ class OrdersScreen extends ConsumerWidget {
               children: [
                 const Icon(Icons.error_outline, size: 48, color: Colors.red),
                 const SizedBox(height: 12),
-                const Text(
-                  'Unable to load orders',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                const Text(
-                  'آرڈرز لوڈ نہیں ہو سکے',
-                  style: TextStyle(color: Colors.grey),
+                Text(
+                  isUrdu ? 'آرڈرز لوڈ نہیں ہو سکے' : 'Unable to load orders',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: () => ref.invalidate(ordersHistoryProvider),
                   icon: const Icon(Icons.refresh),
-                  label: const Text('Try Again / دوبارہ کوشش کریں'),
+                  label: Text(isUrdu ? 'دوبارہ کوشش کریں' : 'Try Again'),
                 ),
               ],
             ),
@@ -623,34 +621,30 @@ class OrdersScreen extends ConsumerWidget {
               },
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                children: const [
-                  SizedBox(height: 150),
-                  Icon(
+                children: [
+                  const SizedBox(height: 150),
+                  const Icon(
                     Icons.receipt_long_outlined,
                     size: 64,
                     color: Colors.grey,
                   ),
-                  SizedBox(height: 16),
+                  const SizedBox(height: 16),
                   Center(
                     child: Text(
-                      'No orders yet',
-                      style: TextStyle(
+                      isUrdu ? 'ابھی کوئی آرڈر موجود نہیں' : 'No orders yet',
+                      style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                   ),
+                  const SizedBox(height: 8),
                   Center(
                     child: Text(
-                      'ابھی کوئی آرڈر موجود نہیں',
-                      style: TextStyle(color: Colors.grey),
-                    ),
-                  ),
-                  SizedBox(height: 8),
-                  Center(
-                    child: Text(
-                      'New grain intakes will appear here.',
-                      style: TextStyle(color: Colors.grey),
+                      isUrdu
+                          ? 'نئے آرڈرز یہاں دکھائی دیں گے۔'
+                          : 'New grain intakes will appear here.',
+                      style: const TextStyle(color: Colors.grey),
                     ),
                   ),
                 ],
@@ -667,7 +661,9 @@ class OrdersScreen extends ConsumerWidget {
               padding: const EdgeInsets.all(16),
               children: [
                 Text(
-                  '${orders.length} order(s) / کل آرڈرز',
+                  isUrdu
+                      ? 'کل آرڈرز: ${orders.length}'
+                      : '${orders.length} order(s)',
                   style: const TextStyle(
                     fontWeight: FontWeight.w600,
                     color: Colors.grey,
@@ -695,6 +691,7 @@ class _OrderHistoryCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isUrdu = Localizations.localeOf(context).languageCode == 'ur';
     final status = order.processingStatus;
 
     return Card(
@@ -736,37 +733,39 @@ class _OrderHistoryCard extends ConsumerWidget {
               const Divider(height: 24),
               _OrderInfoRow(
                 icon: Icons.person_outline,
-                label: 'Customer / گاہک',
-                value: order.customerName ?? 'Walk-in Customer / عام گاہک',
+                label: isUrdu ? 'گاہک' : 'Customer',
+                value:
+                    order.customerName ??
+                    (isUrdu ? 'عام گاہک' : 'Walk-in Customer'),
               ),
               const SizedBox(height: 10),
               _OrderInfoRow(
                 icon: Icons.calendar_today_outlined,
-                label: 'Date / تاریخ',
-                value: _formatDate(order.createdAt),
+                label: isUrdu ? 'تاریخ' : 'Date',
+                value: _formatDate(order.createdAt, isUrdu: isUrdu),
               ),
               const SizedBox(height: 10),
               _OrderInfoRow(
                 icon: Icons.account_balance_wallet_outlined,
-                label: 'Total Charges / کل چارجز',
-                value: _formatMoney(order.totalInPaisa),
+                label: isUrdu ? 'کل چارجز' : 'Total Charges',
+                value: _formatMoney(order.totalInPaisa, isUrdu: isUrdu),
               ),
               const SizedBox(height: 12),
-              const Align(
-                alignment: Alignment.centerRight,
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'View Details / تفصیلات دیکھیں',
-                      style: TextStyle(
+                      isUrdu ? 'تفصیلات دیکھیں' : 'View Details',
+                      style: const TextStyle(
                         color: AppTheme.primaryGreen,
                         fontWeight: FontWeight.w600,
                         fontSize: 12,
                       ),
                     ),
-                    SizedBox(width: 4),
-                    Icon(
+                    const SizedBox(width: 4),
+                    const Icon(
                       Icons.arrow_forward_ios,
                       size: 12,
                       color: AppTheme.primaryGreen,
@@ -793,11 +792,13 @@ class _OrderStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isUrdu = Localizations.localeOf(context).languageCode == 'ur';
+
     final label = switch (status) {
-      'Received' => 'Received / موصول',
-      'Processing' => 'Processing / پسائی جاری',
-      'Ready' => 'Ready / تیار',
-      'Delivered' => 'Delivered / حوالے کر دیا',
+      'Received' => isUrdu ? 'موصول' : 'Received',
+      'Processing' => isUrdu ? 'پسائی جاری' : 'Processing',
+      'Ready' => isUrdu ? 'تیار' : 'Ready',
+      'Delivered' => isUrdu ? 'حوالے کر دیا' : 'Delivered',
       _ => status,
     };
 
@@ -852,14 +853,15 @@ class _OrderInfoRow extends StatelessWidget {
 // FORMATTING HELPERS
 // ============================================================
 
-String _formatMoney(int paisa) {
-  return 'Rs. ${(paisa / 100).toStringAsFixed(2)}';
+String _formatMoney(int paisa, {required bool isUrdu}) {
+  final amount = (paisa / 100).toStringAsFixed(2);
+  return isUrdu ? 'روپے $amount' : 'Rs. $amount';
 }
 
-String _formatDate(DateTime date) {
+String _formatDate(DateTime date, {required bool isUrdu}) {
   final day = date.day.toString().padLeft(2, '0');
   final month = date.month.toString().padLeft(2, '0');
   final year = date.year.toString();
 
-  return '$day/$month/$year';
+  return isUrdu ? '$year/$month/$day' : '$day/$month/$year';
 }

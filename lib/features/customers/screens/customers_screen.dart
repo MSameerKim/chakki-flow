@@ -4,9 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_provider.dart';
+import '../../../core/localization/app_language.dart';
 
 // Loads customers and supports searching.
-// گاہکوں کا ریکارڈ لوڈ اور تلاش کرتا ہے۔
 final customersProvider = FutureProvider.autoDispose
     .family<List<Customer>, String>((ref, query) async {
       final database = ref.watch(appDatabaseProvider);
@@ -28,6 +28,12 @@ class CustomersScreen extends ConsumerStatefulWidget {
 class _CustomersScreenState extends ConsumerState<CustomersScreen> {
   String _searchQuery = '';
 
+  bool get _isUrdu => Localizations.localeOf(context).languageCode == 'ur';
+
+  String _text(String english, String urdu) {
+    return _isUrdu ? urdu : english;
+  }
+
   Future<void> _showAddCustomerDialog() async {
     final nameController = TextEditingController();
     final phoneController = TextEditingController();
@@ -38,7 +44,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
         context: context,
         builder: (dialogContext) {
           return AlertDialog(
-            title: const Text('Add Customer / نیا گاہک شامل کریں'),
+            title: Text(_text('Add Customer', 'نیا گاہک شامل کریں')),
             content: Form(
               key: formKey,
               child: Column(
@@ -46,13 +52,16 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                 children: [
                   TextFormField(
                     controller: nameController,
-                    decoration: const InputDecoration(
-                      labelText: 'Customer Name / گاہک کا نام',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: _text('Customer Name', 'گاہک کا نام'),
+                      border: const OutlineInputBorder(),
                     ),
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
-                        return 'Enter customer name / گاہک کا نام درج کریں';
+                        return _text(
+                          'Enter customer name',
+                          'گاہک کا نام درج کریں',
+                        );
                       }
                       return null;
                     },
@@ -61,9 +70,12 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                   TextField(
                     controller: phoneController,
                     keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(
-                      labelText: 'Phone Number (Optional) / فون نمبر (اختیاری)',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: _text(
+                        'Phone Number (Optional)',
+                        'فون نمبر (اختیاری)',
+                      ),
+                      border: const OutlineInputBorder(),
                     ),
                   ),
                 ],
@@ -72,7 +84,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('Cancel / منسوخ کریں'),
+                child: Text(_text('Cancel', 'منسوخ کریں')),
               ),
               FilledButton(
                 onPressed: () {
@@ -85,7 +97,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                     'phone': phoneController.text.trim(),
                   });
                 },
-                child: const Text('Save / محفوظ کریں'),
+                child: Text(_text('Save', 'محفوظ کریں')),
               ),
             ],
           );
@@ -109,19 +121,25 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
       ref.invalidate(customersProvider);
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Customer added successfully! / گاہک کامیابی سے محفوظ ہو گیا!',
+            _text(
+              'Customer added successfully!',
+              'گاہک کامیابی سے محفوظ ہو گیا!',
+            ),
           ),
         ),
       );
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Unable to add customer / گاہک محفوظ نہیں ہو سکا: $error',
+            _text(
+              'Unable to add customer. Please try again.',
+              'گاہک محفوظ نہیں ہو سکا۔ براہِ کرم دوبارہ کوشش کریں۔',
+            ),
           ),
         ),
       );
@@ -143,7 +161,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
         context: context,
         builder: (dialogContext) {
           return AlertDialog(
-            title: const Text('Edit Customer / گاہک میں ترمیم کریں'),
+            title: Text(_text('Edit Customer', 'گاہک میں ترمیم کریں')),
             content: Form(
               key: formKey,
               child: Column(
@@ -151,13 +169,16 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                 children: [
                   TextFormField(
                     controller: nameController,
-                    decoration: const InputDecoration(
-                      labelText: 'Customer Name / گاہک کا نام',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: _text('Customer Name', 'گاہک کا نام'),
+                      border: const OutlineInputBorder(),
                     ),
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
-                        return 'Enter customer name / گاہک کا نام درج کریں';
+                        return _text(
+                          'Enter customer name',
+                          'گاہک کا نام درج کریں',
+                        );
                       }
                       return null;
                     },
@@ -166,9 +187,12 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                   TextField(
                     controller: phoneController,
                     keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(
-                      labelText: 'Phone Number (Optional) / فون نمبر (اختیاری)',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: _text(
+                        'Phone Number (Optional)',
+                        'فون نمبر (اختیاری)',
+                      ),
+                      border: const OutlineInputBorder(),
                     ),
                   ),
                 ],
@@ -177,7 +201,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('Cancel / منسوخ کریں'),
+                child: Text(_text('Cancel', 'منسوخ کریں')),
               ),
               FilledButton(
                 onPressed: () {
@@ -190,7 +214,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                     'phone': phoneController.text.trim(),
                   });
                 },
-                child: const Text('Update / اپ ڈیٹ کریں'),
+                child: Text(_text('Update', 'اپ ڈیٹ کریں')),
               ),
             ],
           );
@@ -215,19 +239,25 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
       ref.invalidate(customersProvider);
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Customer updated successfully! / گاہک کا ریکارڈ کامیابی سے اپ ڈیٹ ہو گیا!',
+            _text(
+              'Customer updated successfully!',
+              'گاہک کا ریکارڈ کامیابی سے اپ ڈیٹ ہو گیا!',
+            ),
           ),
         ),
       );
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Unable to update customer / گاہک کا ریکارڈ اپ ڈیٹ نہیں ہو سکا: $error',
+            _text(
+              'Unable to update customer. Please try again.',
+              'گاہک کا ریکارڈ اپ ڈیٹ نہیں ہو سکا۔ براہِ کرم دوبارہ کوشش کریں۔',
+            ),
           ),
         ),
       );
@@ -239,19 +269,16 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(appLanguageProvider);
+
     final customersAsync = ref.watch(customersProvider(_searchQuery));
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [Text('Customers / گاہک')],
-        ),
-      ),
+      appBar: AppBar(title: Text(_text('Customers', 'گاہک'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showAddCustomerDialog,
         icon: const Icon(Icons.person_add),
-        label: const Text('Add Customer / نیا گاہک'),
+        label: Text(_text('Add Customer', 'نیا گاہک شامل کریں')),
       ),
       body: Padding(
         padding: const EdgeInsets.all(16),
@@ -263,10 +290,13 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                   _searchQuery = value;
                 });
               },
-              decoration: const InputDecoration(
-                hintText: 'Search name or phone / نام یا فون نمبر تلاش کریں',
-                prefixIcon: Icon(Icons.search),
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                hintText: _text(
+                  'Search name or phone',
+                  'نام یا فون نمبر تلاش کریں',
+                ),
+                prefixIcon: const Icon(Icons.search),
+                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 16),
@@ -275,7 +305,11 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (error, stackTrace) => Center(
                   child: Text(
-                    'Unable to load customers / گاہکوں کا ریکارڈ لوڈ نہیں ہو سکا: $error',
+                    _text(
+                      'Unable to load customers. Please try again.',
+                      'گاہکوں کا ریکارڈ لوڈ نہیں ہو سکا۔ براہِ کرم دوبارہ کوشش کریں۔',
+                    ),
+                    textAlign: TextAlign.center,
                   ),
                 ),
                 data: (customers) {
@@ -292,8 +326,14 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                           const SizedBox(height: 12),
                           Text(
                             _searchQuery.isEmpty
-                                ? 'No customers yet / ابھی کوئی گاہک موجود نہیں'
-                                : 'No matching customers found / کوئی متعلقہ گاہک نہیں ملا',
+                                ? _text(
+                                    'No customers yet',
+                                    'ابھی کوئی گاہک موجود نہیں',
+                                  )
+                                : _text(
+                                    'No matching customers found',
+                                    'کوئی متعلقہ گاہک نہیں ملا',
+                                  ),
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                               fontSize: 18,
@@ -301,10 +341,13 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                             ),
                           ),
                           const SizedBox(height: 6),
-                          const Text(
-                            'Customer records will appear here / گاہکوں کا ریکارڈ یہاں دکھائی دے گا۔',
+                          Text(
+                            _text(
+                              'Customer records will appear here.',
+                              'گاہکوں کا ریکارڈ یہاں دکھائی دے گا۔',
+                            ),
                             textAlign: TextAlign.center,
-                            style: TextStyle(color: Colors.grey),
+                            style: const TextStyle(color: Colors.grey),
                           ),
                         ],
                       ),
@@ -329,7 +372,10 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                           ),
                           subtitle: Text(
                             customer.phoneNumber ??
-                                'Phone not provided / فون نمبر درج نہیں',
+                                _text(
+                                  'Phone not provided',
+                                  'فون نمبر درج نہیں',
+                                ),
                           ),
                           trailing: PopupMenuButton<String>(
                             onSelected: (value) {
@@ -338,10 +384,10 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
                               }
                             },
                             itemBuilder: (context) => [
-                              const PopupMenuItem(
+                              PopupMenuItem(
                                 value: 'edit',
                                 child: Text(
-                                  'Edit Customer / گاہک میں ترمیم کریں',
+                                  _text('Edit Customer', 'گاہک میں ترمیم کریں'),
                                 ),
                               ),
                             ],
