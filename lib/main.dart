@@ -9,6 +9,7 @@ import 'features/customers/screens/customers_screen.dart';
 import 'features/orders/screens/billing_screen.dart';
 import 'features/orders/screens/order_details_screen.dart';
 import 'features/reports/screens/reports_screen.dart';
+import 'features/settings/screens/settings_screen.dart';
 
 // ============================================================
 // DATABASE PROVIDERS
@@ -708,8 +709,6 @@ class _OrderHistoryCard extends ConsumerWidget {
             ),
           );
 
-          // Refresh both providers when returning from order details.
-          // This covers edited and deleted orders.
           ref.invalidate(ordersHistoryProvider);
           ref.invalidate(dashboardOverviewProvider);
         },
@@ -863,85 +862,4 @@ String _formatDate(DateTime date) {
   final year = date.year.toString();
 
   return '$day/$month/$year';
-}
-
-// ============================================================
-// SETTINGS SCREEN
-// ============================================================
-
-class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const _PlaceholderScreen(
-      title: 'Settings',
-      urduTitle: 'ترتیبات',
-      icon: Icons.settings,
-      description: 'Manage rates, printer and backups here.',
-      urduDescription: 'ریٹس، پرنٹر اور بیک اپ کی ترتیبات۔',
-    );
-  }
-}
-
-// ============================================================
-// REUSABLE PLACEHOLDER SCREEN
-// ============================================================
-
-class _PlaceholderScreen extends StatelessWidget {
-  final String title;
-  final String urduTitle;
-  final String description;
-  final String urduDescription;
-  final IconData icon;
-
-  const _PlaceholderScreen({
-    required this.title,
-    required this.urduTitle,
-    required this.description,
-    required this.urduDescription,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title),
-            Text(urduTitle, style: const TextStyle(fontSize: 12)),
-          ],
-        ),
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 54, color: AppTheme.primaryGreen),
-              const SizedBox(height: 16),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(urduTitle),
-              const SizedBox(height: 8),
-              Text(description, textAlign: TextAlign.center),
-              Text(
-                urduDescription,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.grey),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
