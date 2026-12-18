@@ -36,3 +36,8 @@ android/.gradle/
 android/local.properties
 ios/Flutter/Generated.xcconfig
 ios/Flutter/flutter_export_environment.sh
+
+# Android release signing secrets
+android/key.properties
+*.jks
+*.keystore
