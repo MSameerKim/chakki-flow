@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../core/database/database_provider.dart';
 import '../../../core/localization/app_language.dart';
+import '../../printer/screens/printer_settings_screen.dart';
 import '../models/business_profile.dart';
 import '../services/backup_service.dart';
 import 'edit_business_profile_screen.dart';
@@ -69,6 +70,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (updated == true) {
       await _loadBusinessProfile();
     }
+  }
+
+  Future<void> _openPrinterSettings() async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const PrinterSettingsScreen()));
   }
 
   String _fileName(DateTime date) {
@@ -160,6 +166,50 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _changeLanguage(AppLanguage language) async {
     await ref.read(appLanguageProvider.notifier).setLanguage(language);
+  }
+
+  // PRINTER SETTINGS
+
+  Widget _buildPrinterCard() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.print_outlined, size: 26),
+                const SizedBox(width: 10),
+                Text(
+                  _text('Printer Settings', 'پرنٹر کی ترتیبات'),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _text(
+                'Connect and configure Bluetooth, USB, Wi-Fi or Ethernet thermal printers. Select paper size and automatic printing preferences.',
+                'بلوٹوتھ، USB، وائی فائی یا ایتھرنیٹ تھرمل پرنٹر منسلک اور ترتیب دیں۔ کاغذ کا سائز اور خودکار پرنٹنگ کی ترتیبات منتخب کریں۔',
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _openPrinterSettings,
+                icon: const Icon(Icons.settings),
+                label: Text(_text('Configure Printer', 'پرنٹر ترتیب دیں')),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   // CREATE BACKUP
@@ -493,6 +543,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           _buildLanguageCard(currentLanguage),
           const SizedBox(height: 16),
           _buildBusinessProfileCard(),
+          const SizedBox(height: 16),
+          _buildPrinterCard(),
           const SizedBox(height: 16),
           _buildBackupCard(),
           const SizedBox(height: 16),

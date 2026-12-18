@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.chakkiflow.chakki_flow"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

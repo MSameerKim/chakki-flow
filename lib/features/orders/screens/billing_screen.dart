@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_provider.dart';
 import '../../../core/localization/app_language.dart';
+import '../../printer/services/receipt_print_service.dart';
 import '../models/order_item_input.dart';
 
 final billingProductsProvider = FutureProvider.autoDispose<List<Product>>((
@@ -471,18 +472,34 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         additionalChargesInPaisa: (additionalCharges * 100).round(),
       );
 
+      // The order is already safely saved. Printing is a separate operation.
+      var printFailed = false;
+
+      try {
+        await ReceiptPrintService.instance.printOrderReceipt(
+          database: database,
+          orderId: orderId,
+          isUrdu: _isUrdu,
+          automatic: true,
+        );
+      } catch (_) {
+        printFailed = true;
+      }
+
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _text(
+      final message = printFailed
+          ? _text(
+              'Order saved, but receipt printing failed. You can reprint it from Order Details.',
+              'آرڈر محفوظ ہو گیا، لیکن رسید پرنٹ نہیں ہو سکی۔ آپ آرڈر کی تفصیلات سے دوبارہ پرنٹ کر سکتے ہیں۔',
+            )
+          : _text(
               'Order saved successfully. ID: $orderId',
               'آرڈر کامیابی سے محفوظ ہو گیا۔ شناختی نمبر: $orderId',
-            ),
-          ),
-        ),
-      );
+            );
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
 
       Navigator.pop(context, true);
     } catch (_) {

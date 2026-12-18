@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_provider.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../printer/services/receipt_print_service.dart';
 import 'edit_order_screen.dart';
 
 String _localized(BuildContext context, String english, String urdu) {
@@ -19,6 +20,102 @@ String _money(BuildContext context, int paisa) {
 String _weight(BuildContext context, int grams) {
   final amount = (grams / 1000).toStringAsFixed(2);
   return _localized(context, '$amount kg', '$amount کلوگرام');
+}
+
+// PRINT ORDER RECEIPT
+
+Future<void> _printOrderReceipt(
+  BuildContext context,
+  WidgetRef ref,
+  int orderId,
+) async {
+  try {
+    final database = ref.read(appDatabaseProvider);
+
+    await ReceiptPrintService.instance.printOrderReceipt(
+      database: database,
+      orderId: orderId,
+      isUrdu: Localizations.localeOf(context).languageCode == 'ur',
+    );
+
+    if (!context.mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          _localized(
+            context,
+            'Order receipt printed successfully.',
+            'آرڈر کی رسید کامیابی سے پرنٹ ہو گئی۔',
+          ),
+        ),
+      ),
+    );
+  } catch (error) {
+    if (!context.mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          _localized(
+            context,
+            'Unable to print order receipt. Check printer settings and connection.',
+            'آرڈر کی رسید پرنٹ نہیں ہو سکی۔ پرنٹر کی سیٹنگز اور کنکشن چیک کریں۔',
+          ),
+        ),
+        duration: const Duration(seconds: 5),
+      ),
+    );
+  }
+}
+
+// PRINT PAYMENT RECEIPT
+
+Future<void> _printPaymentReceipt(
+  BuildContext context,
+  WidgetRef ref, {
+  required int orderId,
+  required int paymentId,
+}) async {
+  try {
+    final database = ref.read(appDatabaseProvider);
+
+    await ReceiptPrintService.instance.printPaymentReceipt(
+      database: database,
+      orderId: orderId,
+      paymentId: paymentId,
+      isUrdu: Localizations.localeOf(context).languageCode == 'ur',
+    );
+
+    if (!context.mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          _localized(
+            context,
+            'Payment receipt printed successfully.',
+            'ادائیگی کی رسید کامیابی سے پرنٹ ہو گئی۔',
+          ),
+        ),
+      ),
+    );
+  } catch (error) {
+    if (!context.mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          _localized(
+            context,
+            'Unable to print payment receipt. Check printer settings and connection.',
+            'ادائیگی کی رسید پرنٹ نہیں ہو سکی۔ پرنٹر کی سیٹنگز اور کنکشن چیک کریں۔',
+          ),
+        ),
+        duration: const Duration(seconds: 5),
+      ),
+    );
+  }
 }
 
 // ORDER DETAILS PROVIDERS
@@ -158,6 +255,9 @@ class OrderDetailsScreen extends ConsumerWidget {
                         items: items,
                         payments: payments,
                         paymentSummary: paymentSummary,
+                        onPrintOrder: () {
+                          _printOrderReceipt(context, ref, order.id);
+                        },
                         onEdit: () async {
                           final updated = await Navigator.push<bool>(
                             context,
@@ -286,6 +386,7 @@ class _OrderDetailsContent extends ConsumerWidget {
   final List<OrderItem> items;
   final List<Payment> payments;
   final OrderPaymentSummary paymentSummary;
+  final VoidCallback onPrintOrder;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -294,6 +395,7 @@ class _OrderDetailsContent extends ConsumerWidget {
     required this.items,
     required this.payments,
     required this.paymentSummary,
+    required this.onPrintOrder,
     required this.onEdit,
     required this.onDelete,
   });
@@ -352,7 +454,22 @@ class _OrderDetailsContent extends ConsumerWidget {
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: onPrintOrder,
+              icon: const Icon(Icons.print_outlined),
+              label: Text(
+                _localized(
+                  context,
+                  'Print Order Receipt',
+                  'آرڈر رسید پرنٹ کریں',
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
           Row(
             children: [
               if (!isDelivered)
@@ -627,9 +744,19 @@ class _OrderDetailsContent extends ConsumerWidget {
             )
           else
             ...payments.asMap().entries.map((entry) {
+              final payment = entry.value;
+
               return _PaymentHistoryCard(
-                payment: entry.value,
+                payment: payment,
                 index: entry.key + 1,
+                onPrint: () {
+                  _printPaymentReceipt(
+                    context,
+                    ref,
+                    orderId: order.id,
+                    paymentId: payment.id,
+                  );
+                },
               );
             }),
           if (order.deliveredAt != null) ...[
@@ -739,6 +866,7 @@ class _ProcessingControls extends ConsumerWidget {
 
             try {
               final database = ref.read(appDatabaseProvider);
+
               await database.updateProcessingStatus(order.id, newStatus);
 
               ref.invalidate(orderDetailsProvider(order.id));
@@ -966,6 +1094,9 @@ Future<void> _showAddPaymentDialog(
   WidgetRef ref,
   Order order,
 ) async {
+  // Capture the language before any asynchronous operation.
+  final isUrdu = Localizations.localeOf(context).languageCode == 'ur';
+
   final amountController = TextEditingController();
   final noteController = TextEditingController();
 
@@ -1093,7 +1224,7 @@ Future<void> _showAddPaymentDialog(
 
     final database = ref.read(appDatabaseProvider);
 
-    await database.addPayment(
+    final paymentId = await database.addPayment(
       orderId: order.id,
       amountInPaisa: amountInPaisa,
       note: noteController.text.trim().isEmpty
@@ -1104,17 +1235,39 @@ Future<void> _showAddPaymentDialog(
     ref.invalidate(orderPaymentsProvider(order.id));
     ref.invalidate(orderPaymentSummaryProvider(order.id));
 
+    // Payment is already saved. Printing is a separate operation.
+    var printFailed = false;
+
+    try {
+      await ReceiptPrintService.instance.printPaymentReceipt(
+        database: database,
+        orderId: order.id,
+        paymentId: paymentId,
+        isUrdu: isUrdu,
+        automatic: true,
+      );
+    } catch (_) {
+      printFailed = true;
+    }
+
     if (!context.mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          _localized(
-            context,
-            'Payment saved successfully.',
-            'ادائیگی کامیابی سے محفوظ ہو گئی۔',
-          ),
+          printFailed
+              ? _localized(
+                  context,
+                  'Payment saved, but receipt printing failed. You can reprint it from Payment History.',
+                  'ادائیگی محفوظ ہو گئی، لیکن رسید پرنٹ نہیں ہو سکی۔ آپ ادائیگیوں کی تفصیل سے دوبارہ پرنٹ کر سکتے ہیں۔',
+                )
+              : _localized(
+                  context,
+                  'Payment saved successfully.',
+                  'ادائیگی کامیابی سے محفوظ ہو گئی۔',
+                ),
         ),
+        duration: const Duration(seconds: 5),
       ),
     );
   } catch (error) {
@@ -1143,8 +1296,13 @@ Future<void> _showAddPaymentDialog(
 class _PaymentHistoryCard extends StatelessWidget {
   final Payment payment;
   final int index;
+  final VoidCallback onPrint;
 
-  const _PaymentHistoryCard({required this.payment, required this.index});
+  const _PaymentHistoryCard({
+    required this.payment,
+    required this.index,
+    required this.onPrint,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1204,6 +1362,17 @@ class _PaymentHistoryCard extends StatelessWidget {
                 icon: Icons.notes_outlined,
               ),
             ],
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton.icon(
+                onPressed: onPrint,
+                icon: const Icon(Icons.print_outlined, size: 18),
+                label: Text(
+                  _localized(context, 'Print Receipt', 'رسید پرنٹ کریں'),
+                ),
+              ),
+            ),
           ],
         ),
       ),
